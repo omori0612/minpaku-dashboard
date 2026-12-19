@@ -7,7 +7,14 @@
   var KEY = 'minpaku_dashboard_v1';
 
   function emptyData() {
-    return { version: 1, properties: [], bookings: [], imports: [], ui: {} };
+    return {
+      version: 1, properties: [], bookings: [], imports: [], ui: {},
+      actions: [],      // 施策記録 [{id, propId, date, type, channel, title, detail, from, to, result}]
+      rates: {},        // 今の料金 { propId: { 'YYYY-MM-DD': {rate, minStay} } }
+      plans: {},        // 料金案（下書き） 同じ形
+      comps: [],        // 競合物件 [{id, propId, url, name, kind:'競合'|'参考'|'自施設', collect, memo, bedrooms, rating, reviews}]
+      compPrices: []    // 競合料金 [{propId, compId, stay, collected, total, before, full}]
+    };
   }
 
   /* 新しい施設のひな形 */
@@ -30,6 +37,12 @@
       mgmtBase: 'room',    // room=宿泊料（清掃費除く） / sales=販売額
       taxPerAdult: 0,      // 宿泊税（大人1人1泊）
       fixedCost: 0,        // 固定費（月額）
+      floor: 0,            // 料金の下限（素泊・円）
+      ceiling: 0,          // 料金の上限
+      standard: 0,         // 標準価格
+      step1: 1000,         // 刻み①（切替額まで）
+      stepBoundary: 0,     // 切替額
+      step2: 2000,         // 刻み②（切替額から上）
       channels: [],        // [{name, kind:'OTA'|'直販', feeRate(%)}]
       status: '要確認',     // 要確認／確認済み
       memo: '',
@@ -77,6 +90,7 @@
     },
 
     newProperty: newProperty,
+    uid: function (prefix) { return (prefix || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
 
     property: function (id) {
       return S.data.properties.filter(function (p) { return p.id === id; })[0] || null;
@@ -107,6 +121,10 @@
       var p = S.property(id);
       if (!p) return;
       S.data.properties = S.data.properties.filter(function (x) { return x.id !== id; });
+      S.data.actions = S.data.actions.filter(function (a) { return a.propId !== id; });
+      S.data.comps = S.data.comps.filter(function (c) { return c.propId !== id; });
+      S.data.compPrices = S.data.compPrices.filter(function (c) { return c.propId !== id; });
+      delete S.data.rates[id]; delete S.data.plans[id];
       S.data.bookings = S.data.bookings.filter(function (b) { return b.property !== p.name; });
       S.save();
     },

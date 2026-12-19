@@ -23,6 +23,7 @@
         p.mgmtRate = 20; p.mgmtBase = 'room';
         p.taxPerAdult = 200;
         p.fixedCost = 120000;
+        p.floor = 18000; p.ceiling = 45000; p.standard = 26000; p.step1 = 1000; p.stepBoundary = 30000; p.step2 = 2000;
         p.channels = [
           { name: 'Airbnb', kind: 'OTA', feeRate: 15.5 },
           { name: 'Booking.com', kind: 'OTA', feeRate: 15 },
@@ -48,6 +49,7 @@
         p.mgmtRate = 0; p.mgmtBase = 'room';
         p.taxPerAdult = 200;
         p.fixedCost = 380000;
+        p.floor = 7000; p.ceiling = 16000; p.standard = 9500; p.step1 = 500; p.stepBoundary = 12000; p.step2 = 1000;
         p.channels = [
           { name: 'Booking.com', kind: 'OTA', feeRate: 15 },
           { name: '楽天トラベル', kind: 'OTA', feeRate: 10 },
@@ -125,7 +127,67 @@
         d = U.addDays(d, 1);
       }
     }
-    return { property: p, bookings: bookings };
+    // 今の料金（1年前〜半年先）：生成ルールの料金を料金ランクにそろえる
+    var ranks = root.MD.C.rateRanks(p);
+    function toRank(v) {
+      return ranks.reduce(function (best, x) { return Math.abs(x - v) < Math.abs(best - v) ? x : best; }, ranks[0]);
+    }
+    function baseRate(ds) {
+      var mm = +ds.slice(5, 7), w = U.weekday(ds), we = w === 5 || w === 6 || !!U.holidayName(U.addDays(ds, 1));
+      return toRank(g.baseRate * (we ? g.weekendUp : 1) * (0.75 + SEASON[mm - 1] * 0.5));
+    }
+    var rates = {};
+    for (var rd = U.addDays(today, -400); rd <= U.addDays(today, 180); rd = U.addDays(rd, 1)) {
+      if (rd < p.openDate) continue;
+      rates[rd] = { rate: baseRate(rd), minStay: 1 };
+    }
+
+    // 料金案（来期の最初の2ヶ月：週末だけ1段階上げた下書き）
+    var plans = {}, nfy = U.addMonths(U.fyStart(today, 4), 12) + '-01';
+    for (var pd = nfy; pd < U.addDays(nfy, 61); pd = U.addDays(pd, 1)) {
+      if (!rates[pd]) continue;
+      var pw = U.weekday(pd), up = pw === 5 || pw === 6;
+      var idx = ranks.indexOf(rates[pd].rate);
+      plans[pd] = { rate: up && idx >= 0 && idx < ranks.length - 1 ? ranks[idx + 1] : rates[pd].rate, minStay: up ? 2 : 1 };
+    }
+
+    // 競合（架空。リンク先は example.com）
+    var comps = [
+      { name: '競合A（架空）', kind: '競合', bedrooms: p.bedrooms, rating: 4.86, reviews: 132, f: 1.05 },
+      { name: '競合B（架空）', kind: '競合', bedrooms: p.bedrooms + 1, rating: 4.72, reviews: 58, f: 1.2 },
+      { name: '競合C（架空）', kind: '競合', bedrooms: p.bedrooms, rating: 4.91, reviews: 210, f: 0.95 },
+      { name: '参考D（架空）', kind: '参考', bedrooms: p.bedrooms + 2, rating: 4.6, reviews: 21, f: 1.6 }
+    ].map(function (c, i) {
+      return { id: 'cdemo' + preset.seed + i, propId: p.id, url: 'https://example.com/rooms/' + (preset.seed + i), name: c.name, kind: c.kind,
+        collect: true, memo: '', bedrooms: c.bedrooms, rating: c.rating, reviews: c.reviews, f: c.f };
+    });
+    var compPrices = [], stays = [];
+    var sat = U.addDays(today, (6 - U.weekday(today) + 7) % 7 || 7);
+    for (var si = 0; si < 8; si++) stays.push(U.addDays(sat, si * 7));
+    for (var wi = 3; wi < 70; wi += 9) { var wdd = U.addDays(today, wi); if (U.weekday(wdd) >= 1 && U.weekday(wdd) <= 4) stays.push(wdd); }
+    [U.addDays(today, -14), today].forEach(function (col, ci) {
+      stays.forEach(function (st) {
+        comps.forEach(function (c) {
+          var x = r();
+          if (x < 0.12) { compPrices.push({ propId: p.id, compId: c.id, stay: st, collected: col, total: 0, before: 0, full: true }); return; }
+          var total = Math.round((baseRate(st) * c.f * (0.92 + r() * 0.16) + p.cleaningFee + 2000) / 100) * 100;
+          var disc = ci === 1 && r() < 0.15;
+          compPrices.push({ propId: p.id, compId: c.id, stay: st, collected: col, total: disc ? Math.round(total * 0.9) : total, before: disc ? total : 0, full: false });
+        });
+      });
+    });
+    comps.forEach(function (c) { delete c.f; });
+
+    // 施策記録
+    var m1 = U.addMonths(U.monthKey(today), 1);
+    var actions = [
+      { id: 'ademo' + preset.seed + '1', propId: p.id, date: U.addDays(today, -30), type: '料金変更', channel: 'すべて',
+        title: U.monthLabel(m1) + 'の平日を1段階値下げ', detail: '動きが鈍いので平日だけ下げた', from: m1 + '-01', to: m1 + '-' + U.daysInMonth(m1), result: '' },
+      { id: 'ademo' + preset.seed + '2', propId: p.id, date: U.addDays(today, -10), type: '写真・掲載文の改善', channel: g.channels[0][0],
+        title: '表紙の写真を入れ替え', detail: '昼の外観写真から、リビングの写真に変更', from: '', to: '', result: '' }
+    ];
+
+    return { property: p, bookings: bookings, rates: rates, plans: plans, comps: comps, compPrices: compPrices, actions: actions };
   }
 
   root.MD.Demo = {

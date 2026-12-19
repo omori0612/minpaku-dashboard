@@ -114,6 +114,19 @@
     });
     html += '</tbody></table></div></section>';
 
+    // 最近の施策
+    var acts = S.data.actions.filter(function (a) { return a.propId === prop.id && a.date <= asOf; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 3);
+    html += '<section class="card"><h2>最近の施策</h2>' + (acts.length
+      ? '<table class="grid compact"><thead><tr><th>実施日</th><th>施策</th><th class="num">前14日</th><th class="num">後14日</th></tr></thead><tbody>' +
+        acts.map(function (a) {
+          var e = C.actionEffect(prop, bk, a, asOf), d = e.after.nights - e.before.nights;
+          return '<tr><td>' + U.esc(a.date) + '</td><td>' + U.esc(a.title) + ' <span class="muted small">' + U.esc(a.type) + '</span></td>' +
+            '<td class="num">' + e.before.nights + '泊</td><td class="num">' + e.after.nights + '泊 <span class="chip ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + U.signed(d) + '</span>' +
+            (e.elapsed < 14 ? ' <span class="muted small">' + e.elapsed + '日経過</span>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table><p class="small"><a href="#actions">施策記録をすべて見る</a></p>'
+      : '<p class="muted">まだ施策の記録がありません。料金を変えた・写真を替えたなどを<a href="#actions">施策記録</a>に残すと、効果が見えるようになります。</p>') + '</section>';
+
     el.innerHTML = html;
   }
 

@@ -187,3 +187,95 @@
 
   root.MD.C = C;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/* 追加の計算（ピックアップ・料金まわり） */
+(function (root) {
+  'use strict';
+  var U = root.MD.U, C = root.MD.C;
+
+  /* 基準日 asOf 時点で、各月に入っていた予約泊数 { 'YYYY-MM': 泊数 } */
+  C.otbByMonth = function (bookings, asOf, months) {
+    var want = {}, out = {};
+    months.forEach(function (m) { want[m] = true; out[m] = 0; });
+    bookings.forEach(function (b) {
+      if (!C.activeAsOf(b, asOf)) return;
+      for (var i = 0; i < b.nights; i++) {
+        var mk = U.monthKey(U.addDays(b.checkin, i));
+        if (want[mk]) out[mk]++;
+      }
+    });
+    return out;
+  };
+
+  /* 料金ランク（下限〜上限を刻み①②で並べる） */
+  C.rateRanks = function (prop) {
+    var lo = prop.floor || 0, hi = prop.ceiling || 0;
+    if (!(lo > 0 && hi >= lo)) return [];
+    var s1 = Math.max(100, prop.step1 || 1000), s2 = Math.max(100, prop.step2 || s1);
+    var bd = prop.stepBoundary || hi;
+    var out = [], v = lo, guard = 0;
+    while (v <= hi && guard++ < 300) {
+      out.push(v);
+      v += v < bd ? s1 : s2;
+    }
+    if (out[out.length - 1] !== hi) out.push(hi);
+    return out;
+  };
+
+  /* 料金を5段階の色に（安い→高い） */
+  var LEVELS = ['#dcefe9', '#a9d8c9', '#e9d98f', '#f0b07a', '#e07a6a'];
+  C.rateColor = function (prop, rate) {
+    var lo = prop.floor || 0, hi = prop.ceiling || 0;
+    if (!rate) return '';
+    if (!(hi > lo)) return LEVELS[2];
+    var t = (rate - lo) / (hi - lo);
+    return LEVELS[Math.max(0, Math.min(4, Math.floor(t * 5 - 1e-9)))];
+  };
+  C.RATE_LEVELS = LEVELS;
+
+  /* 素泊料金 rate で1泊・1件売れたときの、チャネル別の金額 */
+  C.priceFor = function (prop, ch, rate, discount) {
+    var mult = ch && ch.markup ? ch.markup : 1;
+    var cleaning = prop.cleaningFee || 0;
+    var room = rate * mult * (1 - (discount || 0));
+    var cleanDisc = ch && ch.discountCleaning ? cleaning * (1 - (discount || 0)) : cleaning;
+    var gross = room + cleanDisc;
+    var fee = gross * ((ch && ch.feeRate) || 0) / 100;
+    var take = gross - fee;
+    var mgmt = (prop.mgmtBase === 'sales' ? gross : room) * (prop.mgmtRate || 0) / 100;
+    var net = take - mgmt - (prop.cleaningCost || 0);
+    return { room: room, gross: gross, take: take, net: net };
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+(function (root) {
+  'use strict';
+  var U = root.MD.U, C = root.MD.C;
+  /* 施策の前後14日の予約（予約日ベース） */
+  C.actionEffect = function (prop, bookings, a, asOf) {
+    function match(b) {
+      if (a.channel && a.channel !== 'すべて' && b.channel !== a.channel) return false;
+      if (a.from || a.to) {
+        var last = U.addDays(b.checkin, b.nights - 1);
+        if (a.from && last < a.from) return false;
+        if (a.to && b.checkin > a.to) return false;
+      }
+      return true;
+    }
+    function win(from, to) {
+      var t = { count: 0, nights: 0, room: 0 };
+      bookings.forEach(function (b) {
+        if (!b.bookedAt || b.bookedAt < from || b.bookedAt > to || !match(b)) return;
+        t.count++; t.nights += b.nights; t.room += C.roomOf(b, prop);
+      });
+      t.rate = t.nights ? t.room / t.nights : null;
+      return t;
+    }
+    var before = win(U.addDays(a.date, -14), U.addDays(a.date, -1));
+    var afterEnd = U.addDays(a.date, 13);
+    var elapsed = Math.min(14, Math.max(0, U.diffDays(a.date, asOf) + 1));
+    var after = win(a.date, afterEnd < asOf ? afterEnd : asOf);
+    return { before: before, after: after, elapsed: elapsed };
+  };
+  C.ACTION_TYPES = ['料金変更', '割引・プロモーション', 'プラン追加・変更', '写真・掲載文の改善', 'OTA設定・露出', '最低泊数・在庫', '設備・備品', 'その他'];
+})(typeof window !== 'undefined' ? window : globalThis);

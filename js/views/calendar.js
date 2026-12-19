@@ -18,8 +18,9 @@
       var ds = mk + '-' + (d < 10 ? '0' : '') + d;
       var list = nmap[ds];
       var wd = U.weekday(ds);
-      var cls = 'day' + (wd === 0 ? ' sun' : wd === 6 ? ' sat' : '');
-      var style = '', title = ds + '（' + U.WEEK[wd] + '）';
+      var hol = U.holidayName(ds);
+      var cls = 'day' + (wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : '');
+      var style = '', title = ds + '（' + U.WEEK[wd] + '）' + (hol ? ' ' + hol : '');
       if (prop.openDate && ds < prop.openDate) cls += ' preopen';
       if (list && list.length) {
         cls += ' booked' + (ds > asOf ? ' future' : '');

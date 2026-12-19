@@ -169,3 +169,77 @@ table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
   .side { width: auto; height: auto; position: static; }
   .main { padding: 16px; }
 }
+
+/* 収支 */
+.grid tr.row-strong th, .grid tr.row-strong td { font-weight: 700; background: #f3f8f6; }
+.grid tr.muted-row th, .grid tr.muted-row td { color: var(--muted); font-size: 12px; }
+.grid td.c, .grid th.c { text-align: center; }
+.grid td.wrap { white-space: normal; min-width: 140px; }
+.inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ピックアップ */
+.chart { width: 100%; max-width: 900px; height: auto; display: block; }
+.chart .gridline { stroke: #e6ebea; }
+.chart .axis { font-size: 11px; fill: var(--muted); }
+.chart .legend-label { font-size: 12px; font-weight: 600; }
+.chart .actline { stroke: #888; stroke-dasharray: 3 3; }
+.chart .actdot { fill: #333; }
+.chart .actnum { fill: #fff; font-size: 10px; font-weight: 700; }
+.grid.daily th, .grid.daily td { padding: 3px 4px; font-size: 11px; min-width: 34px; }
+.grid.daily td.hit { background: #d9efe8; font-weight: 600; }
+.grid.daily td.fut { font-style: italic; }
+.grid.daily td.later { background: #fdf1dc; }
+.grid.daily .sun { color: #c8443d; }
+.grid.daily .sat { color: #3b6fd6; }
+.act-no { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 9px; background: #333; color: #fff; font-size: 10px; font-weight: 700; margin: 1px; }
+
+/* レートカレンダー */
+.palette { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 12px; }
+.rank { font: inherit; font-size: 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 6px; padding: 4px 7px; cursor: pointer; color: #1f2a2e; }
+.rank.on { outline: 3px solid #1f2a2e; outline-offset: 1px; font-weight: 700; }
+.rank.erase { background: #fff; }
+.pv { display: inline-block; margin-right: 10px; }
+.warn-text { color: var(--warn); }
+.rcal-wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; user-select: none; }
+.rcal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.rcal-grid .wd { text-align: center; font-size: 11px; color: var(--muted); cursor: pointer; padding: 2px 0; border-radius: 4px; }
+.rcal-grid .wd:hover { background: var(--accent-soft); }
+.rcal-grid .wd.sun, .rc.sun b { color: #c8443d; }
+.rcal-grid .wd.sat, .rc.sat b { color: #3b6fd6; }
+.rc { min-height: 48px; border-radius: 4px; background: #f2f5f4; font-size: 10px; padding: 2px 3px; display: flex; flex-direction: column; line-height: 1.25; position: relative; }
+.rc b { font-size: 10px; }
+.rc i { font-style: normal; font-weight: 700; font-size: 12px; }
+.rc em { font-style: normal; font-size: 9px; color: #444; }
+.rc u { text-decoration: none; font-size: 9px; color: #555; }
+.rc u.k-comp.hi { color: var(--down); font-weight: 700; }
+.rc u.k-comp.lo { color: var(--up); font-weight: 700; }
+.rc u.k-plan { position: absolute; right: 2px; top: 1px; color: #8a63c9; font-weight: 700; }
+.rc.can { cursor: crosshair; }
+.rc.lock { opacity: .55; }
+.rc.full { background: #e6e9ef; opacity: 1; }
+.rc.full em { color: #555; }
+.rc.dirty { box-shadow: inset 0 0 0 2px #1f2a2e; }
+
+/* レート表 */
+.ratetable tr.std th, .ratetable tr.std td { background: #fff7dc; font-weight: 700; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+
+/* 競合 */
+.comptable th a { color: inherit; text-decoration: none; }
+.comptable tr.own th, .comptable tr.own td { background: #f1f7f5; }
+.comptable tr.ref th, .comptable tr.ref td { color: var(--muted); }
+.comptable tr.med th, .comptable tr.med td { font-weight: 700; border-top: 2px solid #d5dddc; }
+.comptable thead .sun a { color: #c8443d; }
+.comptable thead .sat a { color: #3b6fd6; }
+.tag-full { background: #555; color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; }
+.tag-disc { background: #fbe6e4; color: var(--down); border-radius: 4px; padding: 0 4px; font-size: 10px; }
+.num-in { width: 70px; }
+details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
+
+/* 使い方 */
+.help ol, .help ul { padding-left: 22px; margin: 6px 0; }
+.help li { margin: 4px 0; }
+.help-list { display: grid; grid-template-columns: 140px 1fr; gap: 8px 14px; margin: 0; }
+.help-list dt { font-weight: 700; }
+.help-list dd { margin: 0; }
+@media (max-width: 800px) { .help-list { grid-template-columns: 1fr; } }

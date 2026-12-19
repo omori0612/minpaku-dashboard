@@ -18,6 +18,14 @@
       { k: 'annualCap', label: '年間営業日数の上限', type: 'number', help: '営業区分を選ぶと自動で入ります（民泊180／簡易宿所・旅館業365）。自治体の条例で日数が短い場合は書き換えてください' },
       { k: 'fyStartMonth', label: '年度の開始月', type: 'number', min: 1, max: 12 }
     ] },
+    { title: '料金（レート表・レートカレンダーで使います）', fields: [
+      { k: 'floor', label: '下限（素泊・円）', type: 'number', help: 'これ以上は下げない金額。経営判断なので自動では入りません' },
+      { k: 'ceiling', label: '上限（素泊・円）', type: 'number' },
+      { k: 'standard', label: '標準価格（素泊・円）', type: 'number', help: 'レート表で強調表示します' },
+      { k: 'step1', label: '刻み①（円）', type: 'number', help: '下限から切替額までの料金の刻み' },
+      { k: 'stepBoundary', label: '切替額（円）', type: 'number', help: 'ここから上は刻み②。0なら全部刻み①' },
+      { k: 'step2', label: '刻み②（円）', type: 'number' }
+    ] },
     { title: '清掃・税', fields: [
       { k: 'salesIncludesCleaning', label: 'CSVの販売額に清掃費が含まれる', type: 'checkbox', help: 'AirHostの「販売」は通常、清掃費込みです' },
       { k: 'cleaningFee', label: '清掃費（ゲスト請求・1件）', type: 'number', help: 'CSVに清掃費の列がない予約に使います' },
@@ -70,7 +78,12 @@
     el.querySelectorAll('.ch-row').forEach(function (r) {
       var name = r.querySelector('.ch-name').value.trim();
       if (!name) return;
-      p.channels.push({ name: name, kind: r.querySelector('.ch-kind').value, feeRate: +r.querySelector('.ch-fee').value || 0 });
+      p.channels.push({
+        name: name, kind: r.querySelector('.ch-kind').value, feeRate: +r.querySelector('.ch-fee').value || 0,
+        markup: +r.querySelector('.ch-markup').value || 1,
+        discountCleaning: r.querySelector('.ch-dc').checked,
+        inTable: r.querySelector('.ch-tbl').checked
+      });
     });
     return p;
   }
@@ -130,8 +143,8 @@
       html += '<section class="card"><h2>' + g.title + '</h2><div class="form-grid">' + g.fields.map(function (f) { return field(f, p); }).join('') + '</div></section>';
     });
 
-    html += '<section class="card"><h2>販売チャネル</h2><p class="muted small">名前は予約CSVの「予約サイト」と同じにします。手数料率はCSVにOTA手数料の列がない予約に使います。</p>' +
-      '<table class="grid compact"><thead><tr><th>名前</th><th>種別</th><th>手数料率（%）</th><th></th></tr></thead><tbody id="chBody">' +
+    html += '<section class="card"><h2>販売チャネル</h2><p class="muted small">名前は予約CSVの「予約サイト」と同じにします。手数料率はCSVにOTA手数料の列がない予約に使います。掲載倍率は、直販の料金に対してそのサイトで何倍の値段を出しているか（同じなら1）です。</p>' +
+      '<table class="grid compact"><thead><tr><th>名前</th><th>種別</th><th>手数料率（%）</th><th title="直販の料金に対して何倍で掲載するか">掲載倍率</th><th>割引に清掃費を含む</th><th>レート表に出す</th><th></th></tr></thead><tbody id="chBody">' +
       p.channels.map(chRow).join('') + '</tbody></table>' +
       '<p><button type="button" class="btn small" id="addCh">＋ チャネルを追加</button> ' +
       Object.keys(unregistered).map(function (n) { return '<button type="button" class="btn small ghost" data-regch="' + U.esc(n) + '">「' + U.esc(n) + '」を登録</button>'; }).join(' ') +
@@ -214,6 +227,9 @@
     return '<tr class="ch-row"><td><input class="ch-name" value="' + U.esc(c.name) + '"></td>' +
       '<td><select class="ch-kind"><option' + (c.kind === 'OTA' ? ' selected' : '') + '>OTA</option><option' + (c.kind === '直販' ? ' selected' : '') + '>直販</option></select></td>' +
       '<td><input class="ch-fee" type="number" step="0.1" value="' + U.esc(c.feeRate) + '"></td>' +
+      '<td><input class="ch-markup" type="number" step="0.01" value="' + U.esc(c.markup || 1) + '"></td>' +
+      '<td class="c"><input class="ch-dc" type="checkbox"' + (c.discountCleaning ? ' checked' : '') + '></td>' +
+      '<td class="c"><input class="ch-tbl" type="checkbox"' + (c.inTable !== false ? ' checked' : '') + '></td>' +
       '<td><button type="button" class="btn small ghost ch-del">削除</button></td></tr>';
   }
 

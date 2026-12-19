@@ -7,20 +7,21 @@
     { group: '分析', items: [
       { id: 'summary', label: 'サマリー' },
       { id: 'monthly', label: '月次実績' },
-      { id: 'profit', label: '収支（推計）', soon: true },
+      { id: 'profit', label: '収支（推計）' },
       { id: 'calendar', label: '稼働カレンダー' },
-      { id: 'pickup', label: 'ピックアップ', soon: true }
+      { id: 'pickup', label: 'ピックアップ' }
     ] },
     { group: '販売', items: [
-      { id: 'rates', label: 'レートカレンダー', soon: true },
-      { id: 'plan', label: '料金案（来期）', soon: true },
-      { id: 'ratetable', label: 'レート表', soon: true },
-      { id: 'compset', label: '競合料金', soon: true },
-      { id: 'actions', label: '施策記録', soon: true }
+      { id: 'rates', label: 'レートカレンダー' },
+      { id: 'plan', label: '料金案（来期）' },
+      { id: 'ratetable', label: 'レート表' },
+      { id: 'compset', label: '競合料金' },
+      { id: 'actions', label: '施策記録' }
     ] },
     { group: '設定', items: [
       { id: 'master', label: '施設の設定' },
-      { id: 'import', label: 'データ取込' }
+      { id: 'import', label: 'データ取込' },
+      { id: 'help', label: '使い方' }
     ] }
   ];
 
@@ -118,6 +119,11 @@
     list.forEach(function (d) {
       S.data.properties.push(d.property);
       S.mergeBookings(d.bookings);
+      S.data.rates[d.property.id] = d.rates;
+      S.data.plans[d.property.id] = d.plans;
+      S.data.comps = S.data.comps.concat(d.comps);
+      S.data.compPrices = S.data.compPrices.concat(d.compPrices);
+      S.data.actions = S.data.actions.concat(d.actions);
       rows += d.bookings.length;
     });
     S.data.imports.push({ at: new Date().toISOString(), file: 'サンプルデータ（民泊・簡易宿所）', rows: rows, added: rows, updated: 0, total: S.data.bookings.length, newProps: list.map(function (d) { return d.property.name; }) });
@@ -147,7 +153,16 @@
     document.getElementById('propSelect').onchange = function (e) {
       state.propId = e.target.value; S.save(); render();
     };
-    window.addEventListener('hashchange', function () { fromHash(); render(); });
+    window.addEventListener('hashchange', function () {
+      var cur = MD.views[state.view];
+      if (cur && cur.isDirty && cur.isDirty() && location.hash !== '#' + state.view) {
+        if (!window.confirm('保存していない料金の変更があります。保存せずに移動しますか？')) {
+          history.replaceState(null, '', '#' + state.view);
+          return;
+        }
+      }
+      fromHash(); render();
+    });
     fromHash();
     if (!S.data.properties.length && state.view === 'summary') state.view = 'summary';
     render();
