@@ -77,8 +77,16 @@
     html += kpi('販売額（予約済み）', U.man(cur.gross),
       '<div>' + U.int(cur.nights) + '泊 ・ 稼働率 ' + U.pct(cur.occ) + '</div>' +
       '<div class="muted small">前年同時点 ' + U.man(prevSame.gross) + ' ' + ratioChip(cur.gross, prevSame.gross) + '</div>');
+    // 清掃費は1予約ごとなので、1泊あたりに割ると小さくなる
+    var fyEnd = U.addMonths(fy, 12) + '-01', cleanSum = 0, cleanN = 0;
+    bk.forEach(function (b) {
+      if (b.checkin < fy + '-01' || b.checkin >= fyEnd || !C.activeAsOf(b, asOf)) return;
+      cleanSum += C.cleaningOf(b, prop); cleanN++;
+    });
+    var cleanPerNight = cur.adr != null && cur.roomRate != null ? cur.adr - cur.roomRate : null;
     html += kpi('ADR（清掃費込み）', U.yen(cur.adr),
       '<div>素泊単価 ' + U.yen(cur.roomRate) + '</div>' +
+      (cleanN ? '<div class="muted small">清掃費 1泊あたり ' + U.yen(cleanPerNight) + '（1予約平均 ' + U.yen(cleanSum / cleanN) + '・平均 ' + (cur.nights / cleanN).toFixed(1) + '泊）</div>' : '') +
       '<div class="muted small">前年同時点 ' + U.yen(prevSame.adr) + ' ' + ratioChip(cur.adr, prevSame.adr) + '</div>');
     html += kpi('RevPAR', U.yen(cur.revpar),
       '<div class="muted small">年度全体の販売可能日あたり</div>' +
