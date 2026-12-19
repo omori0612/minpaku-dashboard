@@ -33,7 +33,10 @@ eq(jan.available, 31, '販売可能日');
 eq(U.fyStart('2027-01-10', 4), '2026-04', '年度開始');
 eq(C.lastYear('2028-02-29'), '2027-02-28', 'うるう日');
 
-const d = Demo.build('2026-12-19');
+const all = Demo.buildAll('2026-12-19'), d = all[0];
+eq(all.map(x => x.property.category), ['民泊（住宅宿泊事業）', '簡易宿所'], 'サンプル2種');
+const g = all[1]; const nm2 = C.nightMap(g.property, g.bookings, '2026-12-19');
+eq(Object.values(nm2).every(l => l.length <= 4), true, '簡易宿所は1日4室まで');
 eq(d.bookings.length > 100, true, 'デモ予約あり');
 eq(d.bookings.every(b => b.bookedAt <= '2026-12-19'), true, 'デモの予約日は今日まで');
 console.log(fail ? fail + ' failed' : 'all passed');

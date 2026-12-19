@@ -12,9 +12,9 @@
   }
   function ratioChip(now, before) {
     if (!before || now == null) return '';
-    var r = now / before - 1;
-    var cls = r > 0.0005 ? 'up' : r < -0.0005 ? 'down' : 'flat';
-    return '<span class="chip ' + cls + '">' + (r >= 0 ? '+' : '−') + U.pct(Math.abs(r), 0) + '</span>';
+    var r = Math.round((now / before - 1) * 100);
+    var cls = r > 0 ? 'up' : r < 0 ? 'down' : 'flat';
+    return '<span class="chip ' + cls + '">' + (r > 0 ? '+' : r < 0 ? '−' : '±') + Math.abs(r) + '%</span>';
   }
 
   function render(el, ctx) {

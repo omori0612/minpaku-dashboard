@@ -112,17 +112,20 @@
   }
 
   function loadDemo() {
-    var d = MD.Demo.build(U.today());
-    S.data.properties = S.data.properties.filter(function (p) { return p.name !== d.property.name; });
-    S.data.bookings = S.data.bookings.filter(function (b) { return b.property !== d.property.name; });
-    S.data.properties.push(d.property);
-    S.mergeBookings(d.bookings);
-    S.data.imports.push({ at: new Date().toISOString(), file: 'サンプルデータ', rows: d.bookings.length, added: d.bookings.length, updated: 0, total: S.data.bookings.length, newProps: [d.property.name] });
+    var list = MD.Demo.buildAll(U.today()), rows = 0;
+    // 以前のサンプル（名前が「（デモ）」で終わる施設）は入れ替える
+    S.data.properties.filter(function (p) { return /（デモ）$/.test(p.name); }).forEach(function (p) { S.removeProperty(p.id); });
+    list.forEach(function (d) {
+      S.data.properties.push(d.property);
+      S.mergeBookings(d.bookings);
+      rows += d.bookings.length;
+    });
+    S.data.imports.push({ at: new Date().toISOString(), file: 'サンプルデータ（民泊・簡易宿所）', rows: rows, added: rows, updated: 0, total: S.data.bookings.length, newProps: list.map(function (d) { return d.property.name; }) });
     S.save();
-    state.propId = d.property.id;
+    state.propId = list[0].property.id;
     location.hash = '#summary';
     render();
-    toast('サンプルデータを入れました（あとで「データ取込」から消せます）');
+    toast('サンプルの民泊と簡易宿所を入れました。左上の「施設」で切り替えられます（あとで「データ取込」から消せます）');
   }
 
   function fromHash() {
