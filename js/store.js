@@ -1,0 +1,147 @@
+/* データの保存場所（このブラウザの中＝localStorage）
+ * 予約データや施設の設定は、このパソコンのブラウザにだけ保存されます。
+ * インターネット上（GitHub）には送られません。 */
+(function (root) {
+  'use strict';
+  var U = root.MD.U;
+  var KEY = 'minpaku_dashboard_v1';
+
+  function emptyData() {
+    return { version: 1, properties: [], bookings: [], imports: [], ui: {} };
+  }
+
+  /* 新しい施設のひな形 */
+  function newProperty(name) {
+    return {
+      id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: name || '新しい施設',
+      category: '民泊（住宅宿泊事業）',
+      address: '',
+      rooms: 1,            // 室数（稼働率の分母）
+      capacity: 0,         // 定員
+      bedrooms: 0,
+      openDate: '',        // 開業日
+      annualCap: 180,      // 年間営業日数の上限（民泊180／旅館業365）
+      fyStartMonth: 4,     // 年度の開始月
+      salesIncludesCleaning: true, // CSVの売上に清掃費が含まれているか
+      cleaningFee: 0,      // ゲストに請求する清掃費（1件あたり）
+      cleaningCost: 0,     // 清掃の実費（1件あたり）
+      mgmtRate: 0,         // 管理手数料率（%）
+      mgmtBase: 'room',    // room=宿泊料（清掃費除く） / sales=販売額
+      taxPerAdult: 0,      // 宿泊税（大人1人1泊）
+      fixedCost: 0,        // 固定費（月額）
+      channels: [],        // [{name, kind:'OTA'|'直販', feeRate(%)}]
+      status: '要確認',     // 要確認／確認済み
+      memo: '',
+      updatedAt: ''
+    };
+  }
+
+  var S = {
+    data: emptyData(),
+
+    load: function () {
+      try {
+        var raw = root.localStorage && root.localStorage.getItem(KEY);
+        S.data = raw ? Object.assign(emptyData(), JSON.parse(raw)) : emptyData();
+      } catch (e) {
+        console.error(e);
+        S.data = emptyData();
+      }
+      return S.data;
+    },
+
+    save: function () {
+      try {
+        root.localStorage.setItem(KEY, JSON.stringify(S.data));
+        return true;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    },
+
+    newProperty: newProperty,
+
+    property: function (id) {
+      return S.data.properties.filter(function (p) { return p.id === id; })[0] || null;
+    },
+    propertyByName: function (name) {
+      return S.data.properties.filter(function (p) { return p.name === name; })[0] || null;
+    },
+    bookingsOf: function (prop) {
+      return S.data.bookings.filter(function (b) { return b.property === prop.name; });
+    },
+
+    upsertProperty: function (p) {
+      p.updatedAt = new Date().toISOString();
+      var i = S.data.properties.findIndex(function (x) { return x.id === p.id; });
+      if (i >= 0) {
+        var old = S.data.properties[i];
+        if (old.name !== p.name) { // 施設名を変えたら予約側の名前も合わせる
+          S.data.bookings.forEach(function (b) { if (b.property === old.name) b.property = p.name; });
+        }
+        S.data.properties[i] = p;
+      } else {
+        S.data.properties.push(p);
+      }
+      S.save();
+    },
+
+    removeProperty: function (id) {
+      var p = S.property(id);
+      if (!p) return;
+      S.data.properties = S.data.properties.filter(function (x) { return x.id !== id; });
+      S.data.bookings = S.data.bookings.filter(function (b) { return b.property !== p.name; });
+      S.save();
+    },
+
+    /* 予約をまとめて登録（同じ予約IDは上書き）。結果の件数を返す */
+    mergeBookings: function (list) {
+      var index = {};
+      S.data.bookings.forEach(function (b, i) { index[b.id] = i; });
+      var added = 0, updated = 0;
+      list.forEach(function (b) {
+        if (index[b.id] != null) {
+          S.data.bookings[index[b.id]] = b;
+          updated++;
+        } else {
+          index[b.id] = S.data.bookings.length;
+          S.data.bookings.push(b);
+          added++;
+        }
+      });
+      return { added: added, updated: updated };
+    },
+
+    /* 予約CSVにある物件名のうち、未登録のものを施設として自動登録 */
+    ensureProperties: function (names) {
+      var created = [];
+      names.forEach(function (n) {
+        if (!n || S.propertyByName(n)) return;
+        var p = newProperty(n);
+        p.status = '要確認';
+        S.data.properties.push(p);
+        created.push(n);
+      });
+      return created;
+    },
+
+    /* バックアップ（JSONファイル）用 */
+    exportJSON: function () { return JSON.stringify(S.data, null, 1); },
+    importJSON: function (text) {
+      var d = JSON.parse(text);
+      if (!d || !Array.isArray(d.properties) || !Array.isArray(d.bookings)) {
+        throw new Error('このファイルはバックアップの形式ではありません');
+      }
+      S.data = Object.assign(emptyData(), d);
+      S.save();
+    },
+    clearAll: function () {
+      S.data = emptyData();
+      S.save();
+    }
+  };
+
+  root.MD.S = S;
+})(typeof window !== 'undefined' ? window : globalThis);

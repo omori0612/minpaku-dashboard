@@ -1,0 +1,189 @@
+/* 集計・計算
+ * ・宿泊日ベース：連泊は1泊ずつに分けて、売上も泊数で均等に割ります。
+ * ・基準日：その日の時点で入っていた予約だけで計算します
+ *   （予約日が基準日より後の予約、基準日までにキャンセルされた予約は除外）。 */
+(function (root) {
+  'use strict';
+  var U = root.MD.U;
+  var C = {};
+
+  /* 基準日 asOf の時点で生きていた予約か */
+  C.activeAsOf = function (b, asOf) {
+    if (b.bookedAt && b.bookedAt > asOf) return false;
+    if (b.canceled) {
+      if (!b.canceledAt) return false;
+      return b.canceledAt > asOf;
+    }
+    return true;
+  };
+
+  /* 1件の清掃費（CSVに無ければ施設設定の値） */
+  C.cleaningOf = function (b, prop) {
+    return b.cleaning > 0 ? b.cleaning : (prop.cleaningFee || 0);
+  };
+  /* 販売額（清掃費込み） */
+  C.grossOf = function (b, prop) {
+    return prop.salesIncludesCleaning ? b.sales : b.sales + C.cleaningOf(b, prop);
+  };
+  /* 宿泊料（清掃費を除く＝素泊まり分） */
+  C.roomOf = function (b, prop) {
+    return C.grossOf(b, prop) - C.cleaningOf(b, prop);
+  };
+
+  function channelOf(prop, name) {
+    return (prop.channels || []).filter(function (c) { return c.name === name; })[0] || null;
+  }
+
+  /* 1件あたりの費用とオーナー手残り（推計） */
+  C.costsOf = function (b, prop) {
+    var gross = C.grossOf(b, prop), room = C.roomOf(b, prop);
+    var ch = channelOf(prop, b.channel);
+    var ota = b.otaFee > 0 ? b.otaFee : (ch ? gross * (ch.feeRate || 0) / 100 : 0);
+    var mgmt = (prop.mgmtBase === 'sales' ? gross : room) * (prop.mgmtRate || 0) / 100;
+    var clean = prop.cleaningCost || 0;
+    var tax = b.tax > 0 ? b.tax : (prop.taxPerAdult || 0) * (b.adults || b.guests || 0) * b.nights;
+    var net = gross - ota - mgmt - clean - tax;
+    return { gross: gross, room: room, ota: ota, mgmt: mgmt, clean: clean, tax: tax, net: net };
+  };
+
+  /* 予約を1泊ずつに分けた一覧を作る：{ 'YYYY-MM-DD': [ {b, gross, room, net} ] } */
+  C.nightMap = function (prop, bookings, asOf) {
+    var map = {};
+    bookings.forEach(function (b) {
+      if (!C.activeAsOf(b, asOf)) return;
+      var c = C.costsOf(b, prop);
+      var n = b.nights || 1;
+      for (var i = 0; i < n; i++) {
+        var d = U.addDays(b.checkin, i);
+        (map[d] = map[d] || []).push({ b: b, gross: c.gross / n, room: c.room / n, net: c.net / n });
+      }
+    });
+    return map;
+  };
+
+  /* その月に売れる部屋数×日数（開業前は数えない） */
+  C.available = function (prop, monthKey, untilDate) {
+    var days = U.daysInMonth(monthKey), rooms = Math.max(1, prop.rooms || 1), n = 0;
+    for (var d = 1; d <= days; d++) {
+      var ds = monthKey + '-' + (d < 10 ? '0' : '') + d;
+      if (prop.openDate && ds < prop.openDate) continue;
+      if (untilDate && ds > untilDate) continue;
+      n++;
+    }
+    return n * rooms;
+  };
+
+  /* 月ごとの集計 */
+  C.monthStats = function (prop, nmap, monthKey) {
+    var days = U.daysInMonth(monthKey);
+    var s = { month: monthKey, nights: 0, gross: 0, room: 0, net: 0, occDays: 0, bookings: {}, available: C.available(prop, monthKey) };
+    for (var d = 1; d <= days; d++) {
+      var ds = monthKey + '-' + (d < 10 ? '0' : '') + d;
+      var list = nmap[ds];
+      if (!list) continue;
+      s.occDays++;
+      list.forEach(function (x) {
+        s.nights++;
+        s.gross += x.gross;
+        s.room += x.room;
+        s.net += x.net;
+        s.bookings[x.b.id] = true;
+      });
+    }
+    s.count = Object.keys(s.bookings).length;
+    delete s.bookings;
+    s.preOpen = prop.openDate ? (monthKey + '-' + days) < prop.openDate : false;
+    C.ratios(s);
+    return s;
+  };
+
+  C.ratios = function (s) {
+    s.occ = s.available > 0 ? s.nights / s.available : null;
+    s.adr = s.nights > 0 ? s.gross / s.nights : null;      // 清掃費込み
+    s.roomRate = s.nights > 0 ? s.room / s.nights : null;  // 素泊単価
+    s.revpar = s.available > 0 ? s.gross / s.available : null;
+    s.netPerNight = s.nights > 0 ? s.net / s.nights : null;
+    return s;
+  };
+
+  C.sum = function (list) {
+    var t = { nights: 0, gross: 0, room: 0, net: 0, available: 0, count: 0, occDays: 0 };
+    list.forEach(function (s) {
+      ['nights', 'gross', 'room', 'net', 'available', 'count', 'occDays'].forEach(function (k) { t[k] += s[k] || 0; });
+    });
+    return C.ratios(t);
+  };
+
+  /* 1年前の同じ日（2/29 は 2/28） */
+  C.lastYear = function (ds) {
+    var y = +ds.slice(0, 4) - 1, md = ds.slice(5);
+    if (md === '02-29') md = '02-28';
+    return y + '-' + md;
+  };
+
+  /* チャネル別の集計（期間 from〜to の宿泊日） */
+  C.byChannel = function (nmap, from, to) {
+    var out = {};
+    Object.keys(nmap).forEach(function (d) {
+      if (d < from || d > to) return;
+      nmap[d].forEach(function (x) {
+        var c = x.b.channel || '不明';
+        var o = out[c] = out[c] || { channel: c, nights: 0, gross: 0, room: 0, ids: {} };
+        o.nights++; o.gross += x.gross; o.room += x.room; o.ids[x.b.id] = true;
+      });
+    });
+    return Object.keys(out).map(function (k) {
+      var o = out[k];
+      o.count = Object.keys(o.ids).length; delete o.ids;
+      o.adr = o.nights ? o.gross / o.nights : null;
+      o.roomRate = o.nights ? o.room / o.nights : null;
+      return o;
+    }).sort(function (a, b) { return b.gross - a.gross; });
+  };
+
+  /* サマリー画面用の「気になる動き」 */
+  C.alerts = function (ctx) {
+    var out = [];
+    var months = ctx.nextMonths; // [{month, now, w1, w4}]
+    months.forEach(function (m, i) {
+      var label = U.monthLabel(m.month);
+      if (m.now.preOpen) return;
+      if (m.now.nights === 0) {
+        out.push({ level: i <= 1 ? 'bad' : 'warn', text: label + 'の予約がまだ0泊です。料金や最低泊数を見直す目安になります。' });
+        return;
+      }
+      if (m.w1.nights > m.now.nights) {
+        out.push({ level: 'warn', text: label + 'の予約が前週より' + (m.w1.nights - m.now.nights) + '泊減りました（キャンセルの可能性）。' });
+      }
+      if (i <= 2 && m.w4.nights === m.now.nights && (m.now.occ == null || m.now.occ < 0.8)) {
+        out.push({ level: 'info', text: label + 'は4週間、予約が増えていません（稼働率 ' + U.pct(m.now.occ, 0) + '）。' });
+      }
+    });
+    if (ctx.cap && ctx.cap.limit < 365) {
+      var r = ctx.cap.used / ctx.cap.limit;
+      if (r >= 1) out.push({ level: 'bad', text: '年間営業日数が上限（' + ctx.cap.limit + '日）に達しています。' });
+      else if (r >= 0.85) out.push({ level: 'warn', text: '年間営業日数の ' + U.pct(r, 0) + '（' + ctx.cap.used + '/' + ctx.cap.limit + '日）を使っています。残り' + (ctx.cap.limit - ctx.cap.used) + '日です。' });
+    }
+    if (ctx.lastImport) {
+      var age = U.diffDays(ctx.lastImport.slice(0, 10), U.today());
+      if (age >= 9) out.push({ level: 'warn', text: '最後の予約データ取込から' + age + '日たっています。最新のCSVを取り込んでください。' });
+    }
+    return out;
+  };
+
+  /* チャネルの色（よく使うものは固定、それ以外は名前から決める） */
+  var FIXED = [
+    [/airbnb/i, '#e8615a'], [/booking/i, '#3b6fd6'], [/expedia/i, '#e3a31b'], [/agoda/i, '#8a63c9'],
+    [/じゃらん|jalan/i, '#ef7d32'], [/楽天|rakuten/i, '#c23d7d'], [/vrbo|homeaway/i, '#2a9bb5'],
+    [/直販|自社|direct|公式/i, '#2f9a6a'], [/trip\.?com|ctrip/i, '#4a8fe0']
+  ];
+  var PALETTE = ['#7a8b99', '#b07d4f', '#5c9e9a', '#a06aa8', '#9aa33c', '#c26b6b'];
+  C.channelColor = function (name) {
+    for (var i = 0; i < FIXED.length; i++) if (FIXED[i][0].test(name)) return FIXED[i][1];
+    var h = 0;
+    for (var j = 0; j < name.length; j++) h = (h * 31 + name.charCodeAt(j)) >>> 0;
+    return PALETTE[h % PALETTE.length];
+  };
+
+  root.MD.C = C;
+})(typeof window !== 'undefined' ? window : globalThis);

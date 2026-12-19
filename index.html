@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>民泊運営ダッシュボード</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%231f7a6d%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2718%27 text-anchor=%27middle%27 fill=%27white%27%3E宿%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="side">
+      <div class="brand">
+        <span class="brand-mark">宿</span>
+        <span>民泊運営<br>ダッシュボード</span>
+      </div>
+
+      <label class="side-field">
+        <span>施設</span>
+        <select id="propSelect"></select>
+      </label>
+      <label class="side-field">
+        <span>基準日</span>
+        <input type="date" id="asOf">
+        <button type="button" class="link-btn" id="asOfToday">今日に戻す</button>
+      </label>
+
+      <nav id="nav"></nav>
+
+      <div class="side-foot">
+        <div id="dataInfo"></div>
+        <div class="muted small">データはこのブラウザの中だけに保存されます</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="page-head" id="pageHead"></header>
+      <div id="view"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/util.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/importer.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/demo.js"></script>
+  <script src="js/views/summary.js"></script>
+  <script src="js/views/monthly.js"></script>
+  <script src="js/views/calendar.js"></script>
+  <script src="js/views/master.js"></script>
+  <script src="js/views/import.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

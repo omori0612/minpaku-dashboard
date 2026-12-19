@@ -1,0 +1,155 @@
+/* 画面全体の切り替え */
+(function (root) {
+  'use strict';
+  var MD = root.MD, U = MD.U, S = MD.S;
+
+  var NAV = [
+    { group: '分析', items: [
+      { id: 'summary', label: 'サマリー' },
+      { id: 'monthly', label: '月次実績' },
+      { id: 'profit', label: '収支（推計）', soon: true },
+      { id: 'calendar', label: '稼働カレンダー' },
+      { id: 'pickup', label: 'ピックアップ', soon: true }
+    ] },
+    { group: '販売', items: [
+      { id: 'rates', label: 'レートカレンダー', soon: true },
+      { id: 'plan', label: '料金案（来期）', soon: true },
+      { id: 'ratetable', label: 'レート表', soon: true },
+      { id: 'compset', label: '競合料金', soon: true },
+      { id: 'actions', label: '施策記録', soon: true }
+    ] },
+    { group: '設定', items: [
+      { id: 'master', label: '施設の設定' },
+      { id: 'import', label: 'データ取込' }
+    ] }
+  ];
+
+  var state = { view: 'summary', propId: '', asOf: U.today() };
+
+  function toast(msg, isError) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast' + (isError ? ' toast-error' : '');
+    t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.hidden = true; }, isError ? 8000 : 3500);
+  }
+
+  function renderNav() {
+    var html = NAV.map(function (g) {
+      return '<div class="nav-group"><div class="nav-title">' + g.group + '</div>' +
+        g.items.map(function (it) {
+          if (it.soon) return '<span class="nav-item soon" title="これから作ります">' + it.label + '<em>準備中</em></span>';
+          return '<a class="nav-item' + (state.view === it.id ? ' active' : '') + '" href="#' + it.id + '">' + it.label + '</a>';
+        }).join('') + '</div>';
+    }).join('');
+    document.getElementById('nav').innerHTML = html;
+  }
+
+  function renderPropSelect() {
+    var sel = document.getElementById('propSelect');
+    var props = S.data.properties;
+    if (!props.some(function (p) { return p.id === state.propId; })) state.propId = props[0] ? props[0].id : '';
+    sel.innerHTML = props.length
+      ? props.map(function (p) {
+        return '<option value="' + U.esc(p.id) + '"' + (p.id === state.propId ? ' selected' : '') + '>' +
+          U.esc(p.name) + (p.status === '要確認' ? '（要確認）' : '') + '</option>';
+      }).join('')
+      : '<option value="">（まだありません）</option>';
+    sel.disabled = !props.length;
+  }
+
+  function renderFoot() {
+    var n = S.data.bookings.length;
+    var last = S.data.imports[S.data.imports.length - 1];
+    document.getElementById('dataInfo').innerHTML =
+      '予約 ' + U.int(n) + '件' + (last ? '<br>最終取込 ' + U.esc(last.at.slice(0, 10)) : '');
+  }
+
+  function render() {
+    renderNav();
+    renderPropSelect();
+    renderFoot();
+    S.data.ui = { propId: state.propId };
+    var prop = S.property(state.propId);
+    var view = MD.views[state.view];
+    var head = document.getElementById('pageHead');
+    var el = document.getElementById('view');
+    var needsProp = view && view.needsProperty !== false;
+
+    if (!view) { state.view = 'summary'; view = MD.views.summary; }
+
+    var fy = prop ? U.fyStart(state.asOf, prop.fyStartMonth || 4) : '';
+    head.innerHTML = '<h1>' + U.esc(view.title) + '</h1>' +
+      (prop && needsProp ? '<div class="page-meta">' + U.esc(prop.name) + ' ・ 基準日 ' + U.esc(state.asOf) +
+        ' ・ ' + U.fyLabel(fy) + '（' + (+fy.slice(5)) + '月はじまり）</div>' : '');
+
+    if (needsProp && !prop) {
+      el.innerHTML = '<div class="card empty">' +
+        '<h2>まずはデータを入れましょう</h2>' +
+        '<p>AirHost などからダウンロードした<b>予約CSV</b>を取り込むと、施設が自動で登録され、分析が見られるようになります。</p>' +
+        '<p><a class="btn primary" href="#import">データ取込へ</a> ' +
+        '<button type="button" class="btn" id="tryDemo">サンプルデータで試す</button></p></div>';
+      document.getElementById('tryDemo').onclick = function () { loadDemo(); };
+      return;
+    }
+
+    var ctx = {
+      prop: prop,
+      bookings: prop ? S.bookingsOf(prop) : [],
+      asOf: state.asOf,
+      refresh: render,
+      toast: toast,
+      selectProperty: function (id) { state.propId = id; render(); },
+      loadDemo: loadDemo
+    };
+    try {
+      view.render(el, ctx);
+    } catch (e) {
+      console.error(e);
+      el.innerHTML = '<div class="card"><p class="bad">表示中にエラーが起きました：' + U.esc(e.message) + '</p></div>';
+    }
+  }
+
+  function loadDemo() {
+    var d = MD.Demo.build(U.today());
+    S.data.properties = S.data.properties.filter(function (p) { return p.name !== d.property.name; });
+    S.data.bookings = S.data.bookings.filter(function (b) { return b.property !== d.property.name; });
+    S.data.properties.push(d.property);
+    S.mergeBookings(d.bookings);
+    S.data.imports.push({ at: new Date().toISOString(), file: 'サンプルデータ', rows: d.bookings.length, added: d.bookings.length, updated: 0, total: S.data.bookings.length, newProps: [d.property.name] });
+    S.save();
+    state.propId = d.property.id;
+    location.hash = '#summary';
+    render();
+    toast('サンプルデータを入れました（あとで「データ取込」から消せます）');
+  }
+
+  function fromHash() {
+    var h = (location.hash || '').replace('#', '');
+    state.view = MD.views[h] ? h : 'summary';
+  }
+
+  function init() {
+    S.load();
+    state.propId = (S.data.ui && S.data.ui.propId) || '';
+    var asOf = document.getElementById('asOf');
+    asOf.value = state.asOf;
+    asOf.onchange = function () {
+      if (asOf.value) { state.asOf = asOf.value; render(); }
+    };
+    document.getElementById('asOfToday').onclick = function () {
+      state.asOf = U.today(); asOf.value = state.asOf; render();
+    };
+    document.getElementById('propSelect').onchange = function (e) {
+      state.propId = e.target.value; S.save(); render();
+    };
+    window.addEventListener('hashchange', function () { fromHash(); render(); });
+    fromHash();
+    if (!S.data.properties.length && state.view === 'summary') state.view = 'summary';
+    render();
+  }
+
+  MD.App = { render: render, toast: toast, NAV: NAV };
+  document.addEventListener('DOMContentLoaded', init);
+})(window);

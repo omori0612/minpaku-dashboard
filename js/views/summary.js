@@ -1,0 +1,122 @@
+/* サマリー：年度の要点と、この先6ヶ月の稼働 */
+(function (root) {
+  'use strict';
+  var MD = root.MD, U = MD.U, C = MD.C, S = MD.S;
+  MD.views = MD.views || {};
+
+  function delta(now, before, fmt, unit) {
+    if (before == null || now == null || !isFinite(before) || !isFinite(now)) return '';
+    var d = now - before;
+    var cls = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
+    return '<span class="chip ' + cls + '">' + U.signed(d, fmt) + (unit || '') + '</span>';
+  }
+  function ratioChip(now, before) {
+    if (!before || now == null) return '';
+    var r = now / before - 1;
+    var cls = r > 0.0005 ? 'up' : r < -0.0005 ? 'down' : 'flat';
+    return '<span class="chip ' + cls + '">' + (r >= 0 ? '+' : '−') + U.pct(Math.abs(r), 0) + '</span>';
+  }
+
+  function render(el, ctx) {
+    var prop = ctx.prop, bk = ctx.bookings, asOf = ctx.asOf;
+    if (!bk.length) {
+      el.innerHTML = '<div class="card empty"><p>この施設の予約データがまだありません。</p><p><a class="btn primary" href="#import">データ取込へ</a></p></div>';
+      return;
+    }
+    var nNow = C.nightMap(prop, bk, asOf);
+    var nW1 = C.nightMap(prop, bk, U.addDays(asOf, -7));
+    var nW4 = C.nightMap(prop, bk, U.addDays(asOf, -28));
+    var lyAsOf = C.lastYear(asOf);
+    var nLY = C.nightMap(prop, bk, lyAsOf);
+
+    var fy = U.fyStart(asOf, prop.fyStartMonth || 4);
+    var fyMonths = U.fyMonths(fy);
+    var cur = C.sum(fyMonths.map(function (m) { return C.monthStats(prop, nNow, m); }));
+    var prevFyMonths = U.fyMonths(U.addMonths(fy, -12));
+    var prevSame = C.sum(prevFyMonths.map(function (m) { return C.monthStats(prop, nLY, m); }));
+    var prevFinal = C.sum(prevFyMonths.map(function (m) { return C.monthStats(prop, nNow, m); }));
+
+    // 6ヶ月
+    var start = U.monthKey(asOf);
+    var next = [];
+    for (var i = 0; i < 6; i++) {
+      var mk = U.addMonths(start, i);
+      next.push({
+        month: mk,
+        now: C.monthStats(prop, nNow, mk),
+        w1: C.monthStats(prop, nW1, mk),
+        w4: C.monthStats(prop, nW4, mk),
+        ly: C.monthStats(prop, nNow, U.addMonths(mk, -12))
+      });
+    }
+
+    var cap = { limit: prop.annualCap || 365, used: cur.occDays };
+    var last = S.data.imports[S.data.imports.length - 1];
+    var alerts = C.alerts({ nextMonths: next, cap: cap, lastImport: last && last.at });
+
+    var html = '';
+
+    // 気になる動き
+    html += '<section class="card"><h2>気になる動き</h2>';
+    if (!alerts.length) html += '<p class="muted">いま特に気になる動きはありません。</p>';
+    else html += '<ul class="alerts">' + alerts.map(function (a) {
+      return '<li class="alert ' + a.level + '">' + U.esc(a.text) + '</li>';
+    }).join('') + '</ul>';
+    html += '</section>';
+
+    // KPI
+    html += '<section class="kpis">';
+    if (cap.limit < 365) {
+      html += kpi('年間営業日数', cap.used + '<small> / ' + cap.limit + '日</small>',
+        '<div class="meter"><span style="width:' + Math.min(100, cap.used / cap.limit * 100).toFixed(1) + '%"></span></div>' +
+        '<div class="muted small">予約済みの日を含む・残り ' + Math.max(0, cap.limit - cap.used) + '日</div>');
+    }
+    html += kpi('販売額（予約済み）', U.man(cur.gross),
+      '<div>' + U.int(cur.nights) + '泊 ・ 稼働率 ' + U.pct(cur.occ) + '</div>' +
+      '<div class="muted small">前年同時点 ' + U.man(prevSame.gross) + ' ' + ratioChip(cur.gross, prevSame.gross) + '</div>');
+    html += kpi('ADR（清掃費込み）', U.yen(cur.adr),
+      '<div>素泊単価 ' + U.yen(cur.roomRate) + '</div>' +
+      '<div class="muted small">前年同時点 ' + U.yen(prevSame.adr) + ' ' + ratioChip(cur.adr, prevSame.adr) + '</div>');
+    html += kpi('RevPAR', U.yen(cur.revpar),
+      '<div class="muted small">年度全体の販売可能日あたり</div>' +
+      '<div class="muted small">前年度（最終） ' + U.yen(prevFinal.revpar) + '</div>');
+    html += kpi('オーナー手残り（推計）', U.man(cur.net),
+      '<div>1泊あたり ' + U.yen(cur.netPerNight) + '</div>' +
+      '<div class="muted small">OTA手数料・管理手数料・清掃実費・宿泊税を差し引き</div>');
+    html += '</section>';
+
+    // 6ヶ月
+    html += '<section class="card"><h2>この先6ヶ月の稼働</h2>' +
+      '<p class="muted small">棒＝いまの稼働率、縦線＝前年同月の最終稼働率。前週比・4週比は予約泊数の増減です。</p>' +
+      '<div class="table-wrap"><table class="grid"><thead><tr>' +
+      '<th>月</th><th class="w-bar">稼働率</th><th>泊数/販売可能</th><th>前週比</th><th>4週比</th><th>ADR</th><th>RevPAR</th><th>前年同月</th>' +
+      '</tr></thead><tbody>';
+    next.forEach(function (m) {
+      var s = m.now;
+      var lyOcc = m.ly.available ? m.ly.occ : null;
+      html += '<tr><th>' + U.monthLabelY(m.month) + '</th>';
+      if (s.preOpen) {
+        html += '<td colspan="7" class="muted">開業前</td></tr>';
+        return;
+      }
+      html += '<td class="w-bar"><div class="bar"><span style="width:' + ((s.occ || 0) * 100).toFixed(1) + '%"></span>' +
+        (lyOcc != null ? '<i style="left:' + (lyOcc * 100).toFixed(1) + '%" title="前年同月 ' + U.pct(lyOcc) + '"></i>' : '') +
+        '</div><span class="bar-label">' + U.pct(s.occ) + '</span></td>' +
+        '<td class="num">' + s.nights + ' / ' + s.available + '</td>' +
+        '<td class="num">' + delta(s.nights, m.w1.nights, U.int, '泊') + '</td>' +
+        '<td class="num">' + delta(s.nights, m.w4.nights, U.int, '泊') + '</td>' +
+        '<td class="num">' + U.yen(s.adr) + '</td>' +
+        '<td class="num">' + U.yen(s.revpar) + '</td>' +
+        '<td class="num">' + (m.ly.available ? U.pct(m.ly.occ) + '<div class="muted small">' + U.yen(m.ly.revpar) + '</div>' : '<span class="muted">開業前</span>') + '</td></tr>';
+    });
+    html += '</tbody></table></div></section>';
+
+    el.innerHTML = html;
+  }
+
+  function kpi(title, value, sub) {
+    return '<div class="kpi card"><div class="kpi-title">' + title + '</div><div class="kpi-value">' + value + '</div><div class="kpi-sub">' + sub + '</div></div>';
+  }
+
+  MD.views.summary = { title: 'サマリー', render: render };
+})(window);
