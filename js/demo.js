@@ -31,7 +31,7 @@
         ];
       },
       gen: {
-        baseRate: 22000, round: 500, weekendUp: 1.3, weekendProb: 0.9, weekdayProb: 0.35,
+        baseRate: 22000, round: 500, cleaningRange: [8000, 8000], weekendUp: 1.3, weekendProb: 0.9, weekdayProb: 0.35,
         maxNightsWeekend: 2, maxNightsWeekday: 4, guestsMin: 2, guestsSpan: 6,
         channels: [['Airbnb', 0.6], ['Booking.com', 0.28], ['自社・直販', 0.12]]
       }
@@ -41,15 +41,15 @@
       name: 'サンプル簡易宿所（デモ）',
       setup: function (p, today) {
         p.category = '簡易宿所';
-        p.address = '（架空）ゲストハウス・4室';
+        p.address = '（架空）4室の宿';
         p.rooms = 4; p.capacity = 14; p.bedrooms = 4;
         p.openDate = U.addMonths(U.monthKey(today), -20) + '-01';
         p.annualCap = 365;
-        p.cleaningFee = 0; p.cleaningCost = 2500;
-        p.mgmtRate = 0; p.mgmtBase = 'room';
+        p.cleaningFee = 10500; p.cleaningCost = 8000;
+        p.mgmtRate = 15; p.mgmtBase = 'room';
         p.taxPerAdult = 200;
-        p.fixedCost = 380000;
-        p.floor = 7000; p.ceiling = 16000; p.standard = 9500; p.step1 = 500; p.stepBoundary = 12000; p.step2 = 1000;
+        p.fixedCost = 1500000;
+        p.floor = 60000; p.ceiling = 160000; p.standard = 90000; p.step1 = 5000; p.stepBoundary = 120000; p.step2 = 10000;
         p.channels = [
           { name: 'Booking.com', kind: 'OTA', feeRate: 15 },
           { name: '楽天トラベル', kind: 'OTA', feeRate: 10 },
@@ -59,7 +59,7 @@
         ];
       },
       gen: {
-        baseRate: 9500, round: 100, weekendUp: 1.25, weekendProb: 0.85, weekdayProb: 0.55,
+        baseRate: 78000, round: 1000, weekendUp: 1.25, weekendProb: 0.85, weekdayProb: 0.55, cleaningRange: [9000, 12000],
         maxNightsWeekend: 2, maxNightsWeekday: 3, guestsMin: 1, guestsSpan: 3,
         channels: [['Booking.com', 0.38], ['楽天トラベル', 0.2], ['じゃらん', 0.17], ['Airbnb', 0.15], ['自社・直販', 0.1]]
       }
@@ -98,6 +98,8 @@
             var rate = g.baseRate * (weekend ? g.weekendUp : 1) * (0.75 + SEASON[m - 1] * 0.5);
             rate = Math.round(rate / g.round) * g.round;
             var adults = g.guestsMin + Math.floor(r() * g.guestsSpan);
+            var cr = g.cleaningRange; // 清掃費は予約ごとに範囲内でばらつかせる（500円単位）
+            var clean = cr[0] + Math.round(r() * (cr[1] - cr[0]) / 500) * 500;
             var canceled = r() < 0.08;
             var cancelAt = canceled ? U.addDays(booked, Math.floor(r() * Math.max(1, lead - 1))) : '';
             if (canceled && cancelAt > today) { canceled = false; cancelAt = ''; }
@@ -115,8 +117,8 @@
               canceled: canceled,
               canceledAt: cancelAt,
               status: canceled ? 'キャンセル' : '確定',
-              sales: rate * nights + p.cleaningFee,
-              cleaning: p.cleaningFee,
+              sales: rate * nights + clean,
+              cleaning: clean,
               otaFee: 0,
               tax: 0,
               ratePlan: '標準'
