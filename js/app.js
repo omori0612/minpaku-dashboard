@@ -81,7 +81,7 @@
 
     var fy = prop ? U.fyStart(state.asOf, prop.fyStartMonth || 4) : '';
     head.innerHTML = '<h1>' + U.esc(view.title) + '</h1>' +
-      (prop && needsProp ? '<div class="page-meta">' + U.esc(prop.name) + ' ・ 基準日 ' + U.esc(state.asOf) +
+      (prop && needsProp ? '<div class="page-meta">' + U.esc(prop.name) + ' ・ ' + U.esc(prop.category) + ' ・ 基準日 ' + U.esc(state.asOf) +
         ' ・ ' + U.fyLabel(fy) + '（' + (+fy.slice(5)) + '月はじまり）</div>' : '');
 
     if (needsProp && !prop) {

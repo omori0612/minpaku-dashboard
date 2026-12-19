@@ -8,13 +8,14 @@
   var GROUPS = [
     { title: '基本情報', fields: [
       { k: 'name', label: '施設名', type: 'text', required: true, help: '予約CSVの「物件名」と一字一句同じにしてください（取込の照合に使います）' },
-      { k: 'category', label: '営業区分', type: 'select', options: ['民泊（住宅宿泊事業）', '簡易宿所', '旅館・ホテル', '未確認'] },
+      { k: 'category', label: '営業区分', type: 'select', options: S.CATEGORIES.map(function (c) { return c.name; }),
+        help: '民泊（住宅宿泊事業）は年間180日の上限を管理します。簡易宿所・旅館・ホテルは上限なし（365日）として扱います' },
       { k: 'address', label: '所在地', type: 'text' },
       { k: 'rooms', label: '室数', type: 'number', help: '稼働率の分母。一棟貸しなら 1' },
       { k: 'capacity', label: '定員（人）', type: 'number' },
       { k: 'bedrooms', label: '寝室数', type: 'number' },
       { k: 'openDate', label: '開業日', type: 'date', help: 'これより前は「開業前」として稼働率の計算から外します' },
-      { k: 'annualCap', label: '年間営業日数の上限', type: 'number', help: '民泊は180、旅館業は365' },
+      { k: 'annualCap', label: '年間営業日数の上限', type: 'number', help: '営業区分を選ぶと自動で入ります（民泊180／簡易宿所・旅館業365）。自治体の条例で日数が短い場合は書き換えてください' },
       { k: 'fyStartMonth', label: '年度の開始月', type: 'number', min: 1, max: 12 }
     ] },
     { title: '清掃・税', fields: [
@@ -141,6 +142,11 @@
       '<span class="spacer"></span><button type="button" class="btn danger ghost" id="delProp">この施設を削除</button></div>';
 
     el.innerHTML = html;
+
+    var catSel = el.querySelector('#f_category');
+    catSel.onchange = function () {
+      el.querySelector('#f_annualCap').value = S.categoryInfo(catSel.value).cap;
+    };
 
     el.querySelectorAll('[data-est]').forEach(function (b) {
       b.onclick = function () { readForm(el, draft); var k = b.getAttribute('data-est'); draft[k] = est[k]; render(el, ctx); };

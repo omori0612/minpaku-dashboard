@@ -15,6 +15,7 @@
     p.address = '（架空）';
     p.rooms = 1; p.capacity = 8; p.bedrooms = 3;
     p.openDate = U.addMonths(U.monthKey(today), -26) + '-01';
+    p.category = '民泊（住宅宿泊事業）';
     p.annualCap = 180;
     p.fyStartMonth = 4;
     p.cleaningFee = 8000; p.cleaningCost = 6000; p.salesIncludesCleaning = true;

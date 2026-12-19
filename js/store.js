@@ -15,13 +15,13 @@
     return {
       id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       name: name || '新しい施設',
-      category: '民泊（住宅宿泊事業）',
+      category: '未確認',     // 営業区分（CATEGORIES のどれか）
       address: '',
       rooms: 1,            // 室数（稼働率の分母）
       capacity: 0,         // 定員
       bedrooms: 0,
       openDate: '',        // 開業日
-      annualCap: 180,      // 年間営業日数の上限（民泊180／旅館業365）
+      annualCap: 365,      // 年間営業日数の上限（民泊180／簡易宿所・旅館業365）
       fyStartMonth: 4,     // 年度の開始月
       salesIncludesCleaning: true, // CSVの売上に清掃費が含まれているか
       cleaningFee: 0,      // ゲストに請求する清掃費（1件あたり）
@@ -37,7 +37,22 @@
     };
   }
 
+  /* 営業区分と、年間営業日数の上限の初期値 */
+  var CATEGORIES = [
+    { name: '民泊（住宅宿泊事業）', cap: 180, minpaku: true },
+    { name: '簡易宿所', cap: 365 },
+    { name: '旅館・ホテル', cap: 365 },
+    { name: '特区民泊', cap: 365 },
+    { name: '未確認', cap: 365 }
+  ];
+  function categoryInfo(name) {
+    return CATEGORIES.filter(function (c) { return c.name === name; })[0] || CATEGORIES[CATEGORIES.length - 1];
+  }
+
   var S = {
+    CATEGORIES: CATEGORIES,
+    categoryInfo: categoryInfo,
+
     data: emptyData(),
 
     load: function () {

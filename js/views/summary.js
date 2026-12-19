@@ -50,9 +50,12 @@
       });
     }
 
-    var cap = { limit: prop.annualCap || 365, used: cur.occDays };
+    var cap = capUsage(prop, nNow, asOf);
     var last = S.data.imports[S.data.imports.length - 1];
     var alerts = C.alerts({ nextMonths: next, cap: cap, lastImport: last && last.at });
+    if (prop.category === '未確認') {
+      alerts.unshift({ level: 'info', text: '営業区分がまだ「未確認」です。「施設の設定」で民泊・簡易宿所などを選んでください（民泊なら年間180日の上限を管理します）。' });
+    }
 
     var html = '';
 
@@ -67,7 +70,7 @@
     // KPI
     html += '<section class="kpis">';
     if (cap.limit < 365) {
-      html += kpi('年間営業日数', cap.used + '<small> / ' + cap.limit + '日</small>',
+      html += kpi('年間営業日数（' + cap.label + '）', cap.used + '<small> / ' + cap.limit + '日</small>',
         '<div class="meter"><span style="width:' + Math.min(100, cap.used / cap.limit * 100).toFixed(1) + '%"></span></div>' +
         '<div class="muted small">予約済みの日を含む・残り ' + Math.max(0, cap.limit - cap.used) + '日</div>');
     }
@@ -112,6 +115,16 @@
     html += '</tbody></table></div></section>';
 
     el.innerHTML = html;
+  }
+
+  /* 年間営業日数：民泊は法律上 4月1日〜翌3月31日 で数える（年度の開始月とは別） */
+  function capUsage(prop, nmap, asOf) {
+    var limit = prop.annualCap || 365;
+    var startMonth = S.categoryInfo(prop.category).minpaku ? 4 : (prop.fyStartMonth || 4);
+    var from = U.fyStart(asOf, startMonth) + '-01';
+    var to = U.addDays(U.addMonths(from.slice(0, 7), 12) + '-01', -1);
+    var used = Object.keys(nmap).filter(function (d) { return d >= from && d <= to; }).length;
+    return { limit: limit, used: used, label: (+from.slice(5, 7)) + '月〜' + (+to.slice(5, 7)) + '月' };
   }
 
   function kpi(title, value, sub) {
