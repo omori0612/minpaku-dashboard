@@ -109,7 +109,7 @@
     }
 
     // 3. 料金を入れる
-    html += '<section class="card"><h2>料金を入れる</h2>' + (cs.length ? '' : '<p class="muted">先に下の「集める物件」で物件を登録してください。</p>') +
+    html += '<section class="card edit-only"><h2>料金を入れる</h2>' + (cs.length ? '' : '<p class="muted">先に下の「集める物件」で物件を登録してください。</p>') +
       '<div class="form-grid">' +
       '<label class="form-row"><span>宿泊日</span><input type="date" id="pStay" value="' + U.esc(Object.keys(targetDates(today)).sort()[0] || today) + '"></label>' +
       '<label class="form-row"><span>物件</span><select id="pComp">' + cs.map(function (c) { return '<option value="' + c.id + '">' + U.esc(c.name || c.url) + '（' + c.kind + '）</option>'; }).join('') + '</select></label>' +
@@ -129,7 +129,7 @@
     var cnt = { '土曜': 0, '祝前日': 0, '平日': 0 };
     dKeys.forEach(function (d) { cnt[dates[d]]++; });
     var pages = dKeys.length * collectList.length;
-    html += '<section class="card"><h2>競合料金を集める</h2>' +
+    html += '<section class="card edit-only"><h2>競合料金を集める</h2>' +
       '<p>今回の計画：宿泊日 <b>' + dKeys.length + '日</b>（土曜 ' + cnt['土曜'] + '・祝前日 ' + cnt['祝前日'] + '・平日 ' + cnt['平日'] + '）× 物件 <b>' + collectList.length + '件</b> ＝ ' + pages + 'ページ（1ページ約5秒として約' + Math.ceil(pages * 5 / 60) + '分）</p>' +
       '<p class="muted small">平日は当月〜翌々月の月〜木から3日ずつ選びます（祝日・祝前日は除く。同じ月なら毎回同じ日）。「Claudeで集める」を押すとClaudeが開き、依頼文が入ります。返ってきたCSVを上の「まとめて貼り付ける」に貼ってください。</p>' +
       '<p><button type="button" class="btn primary" id="askClaude"' + (collectList.length ? '' : ' disabled') + '>Claudeで集める</button> ' +
@@ -138,10 +138,10 @@
 
     // 5. 集める物件
     html += '<section class="card"><h2>集める物件</h2>' +
-      '<div class="form-grid"><label class="form-row"><span>AirbnbのURL</span><input id="cUrl" placeholder="https://www.airbnb.jp/rooms/..."></label>' +
+      '<div class="edit-only"><div class="form-grid"><label class="form-row"><span>AirbnbのURL</span><input id="cUrl" placeholder="https://www.airbnb.jp/rooms/..."></label>' +
       '<label class="form-row"><span>名前（空でもOK）</span><input id="cName"></label>' +
       '<label class="form-row"><span>区分</span><select id="cKind"><option>競合</option><option>参考</option><option>自施設</option></select></label></div>' +
-      '<p><button type="button" class="btn" id="cAdd">＋ 追加</button></p>';
+      '<p><button type="button" class="btn" id="cAdd">＋ 追加</button></p></div>';
     if (cs.length) {
       html += '<div class="table-wrap"><table class="grid compact"><thead><tr><th>名前</th><th>区分</th><th>集める</th><th class="num">寝室</th><th class="num">評価</th><th class="num">レビュー数</th><th>メモ</th><th></th></tr></thead><tbody>' +
         cs.map(function (c) {
@@ -152,11 +152,12 @@
             '<td><input class="c-rating num-in" type="number" step="0.01" value="' + U.esc(c.rating || '') + '"></td>' +
             '<td><input class="c-reviews num-in" type="number" value="' + U.esc(c.reviews || '') + '"></td>' +
             '<td><input class="c-memo" value="' + U.esc(c.memo) + '"></td>' +
-            '<td><button type="button" class="btn small ghost danger" data-cdel="' + c.id + '">削除</button></td></tr>';
-        }).join('') + '</tbody></table></div><p><button type="button" class="btn primary" id="cSave">物件の一覧を保存</button></p>';
+            '<td><button type="button" class="btn small ghost danger edit-only" data-cdel="' + c.id + '">削除</button></td></tr>';
+        }).join('') + '</tbody></table></div><p><button type="button" class="btn primary edit-only" id="cSave">物件の一覧を保存</button></p>';
     }
     html += '</section>';
     el.innerHTML = html;
+    if (!S.canEdit()) el.querySelectorAll('input, select, textarea').forEach(function (x) { x.disabled = true; });
 
     // --- 操作 ---
     el.querySelectorAll('[data-hist]').forEach(function (a) {

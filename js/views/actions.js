@@ -15,7 +15,7 @@
     var f = cur || { date: asOf, type: C.ACTION_TYPES[0], channel: 'すべて', title: '', detail: '', from: '', to: '', result: '' };
     var channels = ['すべて'].concat((prop.channels || []).map(function (c) { return c.name; }));
 
-    var html = '<section class="card"><h2>' + (cur ? 'No.' + no[cur.id] + ' を編集' : '施策を記録する') + '</h2><div class="form-grid">' +
+    var html = '<section class="card edit-only"><h2>' + (cur ? 'No.' + no[cur.id] + ' を編集' : '施策を記録する') + '</h2><div class="form-grid">' +
       row('実施日 <b class="req">*</b>', '<input type="date" id="a_date" value="' + U.esc(f.date) + '">') +
       row('種類', '<select id="a_type">' + C.ACTION_TYPES.map(function (t) { return opt(t, f.type); }).join('') + '</select>') +
       row('チャネル', '<select id="a_channel">' + channels.map(function (t) { return opt(t, f.channel); }).join('') + '</select>') +
@@ -40,7 +40,7 @@
             '<td class="num">' + eff(e.before) + '</td><td class="num">' + (e.elapsed ? eff(e.after) : '<span class="muted">これから</span>') + '</td>' +
             '<td class="num">' + (e.elapsed ? '<span class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + U.signed(d) + '泊</span><div class="muted small">' + e.elapsed + '日経過</div>' : '') + '</td>' +
             '<td class="small wrap">' + U.esc(a.result) + '</td>' +
-            '<td><button type="button" class="btn small ghost" data-edit="' + a.id + '">編集</button> <button type="button" class="btn small ghost danger" data-del="' + a.id + '">削除</button></td></tr>';
+            '<td><button type="button" class="btn small ghost edit-only" data-edit="' + a.id + '">編集</button> <button type="button" class="btn small ghost danger edit-only" data-del="' + a.id + '">削除</button></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
     html += '</section>';

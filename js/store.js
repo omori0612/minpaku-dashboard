@@ -1,6 +1,7 @@
-/* データの保存場所（このブラウザの中＝localStorage）
- * 予約データや施設の設定は、このパソコンのブラウザにだけ保存されます。
- * インターネット上（GitHub）には送られません。 */
+/* データの保存場所
+ * - 共有の設定（config.js）がないとき：このブラウザの中（localStorage）だけ
+ * - 共有の設定があるとき：S.backend（cloud.js）を通して、ログインした人だけの共有の保管場所へ
+ * どちらの場合も GitHub には送られません。 */
 (function (root) {
   'use strict';
   var U = root.MD.U;
@@ -31,6 +32,7 @@
       annualCap: 365,      // 年間営業日数の上限（民泊180／簡易宿所・旅館業365）
       fyStartMonth: 4,     // 年度の開始月
       salesIncludesCleaning: true, // CSVの売上に清掃費が含まれているか
+      countBlocks: false,  // Beds24の「Black」（ブロック）も予約として数えるか
       cleaningFee: 0,      // ゲストに請求する清掃費（1件あたり）
       cleaningCost: 0,     // 清掃の実費（1件あたり）
       mgmtRate: 0,         // 管理手数料率（%）
@@ -67,6 +69,13 @@
     categoryInfo: categoryInfo,
 
     data: emptyData(),
+    emptyData: emptyData,
+    KEY: KEY,
+
+    backend: null,       // 共有のとき cloud.js が入れる { save }
+    role: 'admin',       // admin / editor / viewer（共有していないときは全部できる）
+    canEdit: function () { return S.role !== 'viewer'; },
+    isAdmin: function () { return S.role === 'admin'; },
 
     load: function () {
       try {
@@ -80,6 +89,8 @@
     },
 
     save: function () {
+      if (!S.canEdit()) return false;
+      if (S.backend) return S.backend.save();
       try {
         root.localStorage.setItem(KEY, JSON.stringify(S.data));
         return true;
@@ -99,7 +110,7 @@
       return S.data.properties.filter(function (p) { return p.name === name; })[0] || null;
     },
     bookingsOf: function (prop) {
-      return S.data.bookings.filter(function (b) { return b.property === prop.name; });
+      return S.data.bookings.filter(function (b) { return b.property === prop.name && (!b.blocked || prop.countBlocks); });
     },
 
     upsertProperty: function (p) {

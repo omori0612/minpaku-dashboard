@@ -16,7 +16,8 @@
       { k: 'bedrooms', label: '寝室数', type: 'number' },
       { k: 'openDate', label: '開業日', type: 'date', help: 'これより前は「開業前」として稼働率の計算から外します' },
       { k: 'annualCap', label: '年間営業日数の上限', type: 'number', help: '営業区分を選ぶと自動で入ります（民泊180／簡易宿所・旅館業365）。自治体の条例で日数が短い場合は書き換えてください' },
-      { k: 'fyStartMonth', label: '年度の開始月', type: 'number', min: 1, max: 12 }
+      { k: 'fyStartMonth', label: '年度の開始月', type: 'number', min: 1, max: 12 },
+      { k: 'countBlocks', label: 'Beds24の「Black」も予約として数える', type: 'checkbox', help: 'ふつうはオフ。「Black」は日付をふさぐ登録なので、売上・泊数・稼働率に入れません。自社サイトの予約をBlackで登録しているときだけオンにします' }
     ] },
     { title: '料金（レート表・レートカレンダーで使います）', fields: [
       { k: 'floor', label: '下限（素泊・円）', type: 'number', help: 'これ以上は下げない金額。経営判断なので自動では入りません' },
@@ -117,18 +118,18 @@
 
   function render(el, ctx) {
     var prop = ctx.prop;
-    if (!draft || draftId !== prop.id) { draft = JSON.parse(JSON.stringify(prop)); draftId = prop.id; }
+    if (!draft || draftId !== prop.id || draft.updatedAt !== prop.updatedAt) { draft = JSON.parse(JSON.stringify(prop)); draftId = prop.id; }
     var p = draft;
     var est = estimate(prop, ctx.bookings);
     var unregistered = {};
     ctx.bookings.forEach(function (b) { unregistered[b.channel] = true; });
     p.channels.forEach(function (c) { delete unregistered[c.name]; });
 
-    var html = '<div class="toolbar"><div class="muted small">項目を変えたら、下の「保存する」を押してください。</div>' +
+    var html = '<div class="toolbar edit-only"><div class="muted small">項目を変えたら、下の「保存する」を押してください。</div>' +
       '<div><button type="button" class="btn" id="addProp">＋ 新しい施設を追加</button></div></div>';
 
     if (est) {
-      html += '<section class="card"><h2>予約データからの推定</h2><p class="muted small">取り込んだ予約から読み取った値です。「反映」で下のフォームに入ります（保存はまだされません）。</p><table class="grid compact"><tbody>' +
+      html += '<section class="card edit-only"><h2>予約データからの推定</h2><p class="muted small">取り込んだ予約から読み取った値です。「反映」で下のフォームに入ります（保存はまだされません）。</p><table class="grid compact"><tbody>' +
         estRow('cleaningFee', '清掃費（最も多い額）', est.cleaningFee, U.yen) +
         estRow('capacity', '定員（予約の最大人数）', est.capacity, U.int) +
         estRow('openDate', '開業日（最初のチェックイン）', est.openDate, String) +
@@ -146,15 +147,16 @@
     html += '<section class="card"><h2>販売チャネル</h2><p class="muted small">名前は予約CSVの「予約サイト」と同じにします。手数料率はCSVにOTA手数料の列がない予約に使います。掲載倍率は、直販の料金に対してそのサイトで何倍の値段を出しているか（同じなら1）です。</p>' +
       '<table class="grid compact"><thead><tr><th>名前</th><th>種別</th><th>手数料率（%）</th><th title="直販の料金に対して何倍で掲載するか">掲載倍率</th><th>割引に清掃費を含む</th><th>レート表に出す</th><th></th></tr></thead><tbody id="chBody">' +
       p.channels.map(chRow).join('') + '</tbody></table>' +
-      '<p><button type="button" class="btn small" id="addCh">＋ チャネルを追加</button> ' +
+      '<p class="edit-only"><button type="button" class="btn small" id="addCh">＋ チャネルを追加</button> ' +
       Object.keys(unregistered).map(function (n) { return '<button type="button" class="btn small ghost" data-regch="' + U.esc(n) + '">「' + U.esc(n) + '」を登録</button>'; }).join(' ') +
       '</p></section>';
 
-    html += '<div class="savebar"><button type="button" class="btn" id="revert">入力を元に戻す</button>' +
+    html += '<div class="savebar edit-only"><button type="button" class="btn" id="revert">入力を元に戻す</button>' +
       '<button type="button" class="btn primary" id="save">保存する</button>' +
       '<span class="spacer"></span><button type="button" class="btn danger ghost" id="delProp">この施設を削除</button></div>';
 
     el.innerHTML = html;
+    if (!S.canEdit()) el.querySelectorAll('input, select, textarea').forEach(function (x) { x.disabled = true; });
 
     var catSel = el.querySelector('#f_category');
     catSel.onchange = function () {
@@ -177,7 +179,7 @@
       b.onclick = function () {
         readForm(el, draft);
         var n = b.getAttribute('data-regch');
-        draft.channels.push({ name: n, kind: /直販|自社|direct/i.test(n) ? '直販' : 'OTA', feeRate: 0 });
+        draft.channels.push({ name: n, kind: /直販|直接|自社|direct/i.test(n) ? '直販' : 'OTA', feeRate: 0 });
         render(el, ctx);
       };
     });
@@ -230,8 +232,11 @@
       '<td><input class="ch-markup" type="number" step="0.01" value="' + U.esc(c.markup || 1) + '"></td>' +
       '<td class="c"><input class="ch-dc" type="checkbox"' + (c.discountCleaning ? ' checked' : '') + '></td>' +
       '<td class="c"><input class="ch-tbl" type="checkbox"' + (c.inTable !== false ? ' checked' : '') + '></td>' +
-      '<td><button type="button" class="btn small ghost ch-del">削除</button></td></tr>';
+      '<td><button type="button" class="btn small ghost ch-del edit-only">削除</button></td></tr>';
   }
 
-  MD.views.master = { title: '施設の設定', render: render };
+  MD.views.master = {
+    title: '施設の設定', render: render,
+    reset: function () { draft = null; } // ほかの人の変更を取り込んだら、古い下書きは捨てる
+  };
 })(window);

@@ -1,0 +1,46 @@
+rules_version = '2';
+
+// データを守るルール。Firebase の「Firestore → ルール」に貼り付けて使います。
+// 貼り付けるときに OWNER_EMAIL を、管理者のメールアドレス（小文字）に書き換えてください。
+// 公開リポジトリなので、書き換えたものはここには保存しません。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isOwner() { return verified() && myEmail() == 'OWNER_EMAIL'; }
+    function memberPath() { return /databases/$(database)/documents/members/$(myEmail()); }
+    function isMember() { return verified() && exists(memberPath()); }
+    function myRole() { return get(memberPath()).data.role; }
+    function isAdmin() { return isMember() && myRole() == 'admin'; }
+    function canEdit() { return isMember() && myRole() in ['admin', 'editor']; }
+
+    function validMember() {
+      return request.resource.data.keys().hasOnly(['name', 'role', 'addedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.role in ['admin', 'editor', 'viewer'];
+    }
+
+    match /members/{email} {
+      allow get: if (verified() && email == myEmail()) || isAdmin();
+      allow list: if isAdmin();
+      // 管理者本人の最初の登録
+      allow create: if isOwner() && email == myEmail()
+        && validMember() && request.resource.data.role == 'admin';
+      // 自分自身と、大元の管理者の権限は変えられない（管理者がいなくなるのを防ぐ）
+      allow create: if isAdmin() && validMember() && email == email.lower();
+      allow update: if isAdmin() && validMember() && email != myEmail() && email != 'OWNER_EMAIL';
+      allow delete: if isAdmin() && email != myEmail() && email != 'OWNER_EMAIL';
+    }
+
+    match /data/{docId} {
+      allow read: if isMember();
+      allow create, update: if canEdit()
+        && request.resource.data.keys().hasOnly(['propId', 'items', 'by', 'at'])
+        && request.resource.data.by == myEmail();
+    }
+  }
+}
