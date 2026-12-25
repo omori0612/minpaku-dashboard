@@ -4,5 +4,14 @@
 (function (root) {
   'use strict';
   root.MD = root.MD || {};
-  root.MD.CONFIG = { firebase: null };
+  root.MD.CONFIG = {
+    firebase: {
+      apiKey: 'AIzaSyBUoqtJsJmC2SvD97A8Wsy2lz8Va3elad8',
+      authDomain: 'minpaku-dashboard-61446.firebaseapp.com',
+      projectId: 'minpaku-dashboard-61446',
+      storageBucket: 'minpaku-dashboard-61446.firebasestorage.app',
+      messagingSenderId: '125449310417',
+      appId: '1:125449310417:web:c1f6d0f4a426c5a2faf5f0'
+    }
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
