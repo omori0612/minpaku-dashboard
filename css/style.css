@@ -243,3 +243,22 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .help-list dt { font-weight: 700; }
 .help-list dd { margin: 0; }
 @media (max-width: 800px) { .help-list { grid-template-columns: 1fr; } }
+
+/* ログイン・共有 */
+[hidden] { display: none !important; }
+body.viewer .edit-only { display: none !important; }
+.login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login-card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px 26px; }
+.login-card .brand { margin-bottom: 20px; }
+.login-card h1 { font-size: 18px; margin-bottom: 10px; }
+.login-card form { display: grid; gap: 14px; margin: 14px 0; }
+.login-card .form-row input { font-size: 16px; padding: 9px 10px; }
+.login-card .btn.primary { padding: 10px 14px; }
+.login-card .link-btn { font-size: 13px; }
+.login-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.login-msg { padding: 8px 12px; border-radius: 8px; margin: 10px 0 0; }
+.login-msg.ng { background: #fdf0ef; color: var(--down); }
+.login-msg.ok { background: #ecf7f1; }
+.login-mail { overflow-wrap: anywhere; }
+.notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #eef5f8; border: 1px solid #c9dde8; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+.notice > span { flex: 1; min-width: 220px; }

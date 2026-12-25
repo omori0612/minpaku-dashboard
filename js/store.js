@@ -1,6 +1,7 @@
-/* データの保存場所（このブラウザの中＝localStorage）
- * 予約データや施設の設定は、このパソコンのブラウザにだけ保存されます。
- * インターネット上（GitHub）には送られません。 */
+/* データの保存場所
+ * - 共有の設定（config.js）がないとき：このブラウザの中（localStorage）だけ
+ * - 共有の設定があるとき：S.backend（cloud.js）を通して、ログインした人だけの共有の保管場所へ
+ * どちらの場合も GitHub には送られません。 */
 (function (root) {
   'use strict';
   var U = root.MD.U;
@@ -67,6 +68,13 @@
     categoryInfo: categoryInfo,
 
     data: emptyData(),
+    emptyData: emptyData,
+    KEY: KEY,
+
+    backend: null,       // 共有のとき cloud.js が入れる { save }
+    role: 'admin',       // admin / editor / viewer（共有していないときは全部できる）
+    canEdit: function () { return S.role !== 'viewer'; },
+    isAdmin: function () { return S.role === 'admin'; },
 
     load: function () {
       try {
@@ -80,6 +88,8 @@
     },
 
     save: function () {
+      if (!S.canEdit()) return false;
+      if (S.backend) return S.backend.save();
       try {
         root.localStorage.setItem(KEY, JSON.stringify(S.data));
         return true;

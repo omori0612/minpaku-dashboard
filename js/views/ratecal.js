@@ -43,15 +43,15 @@
         '<p class="muted small">' + (isPlan
           ? '来期の料金の<b>下書き</b>を作る画面です。今の料金（レートカレンダー）とは別に保存されます。各日の「今」は今の料金（違う日だけ）、「競」は競合料金の中央値との比較、「前」は前年同曜日の料金（売れた日は売値）です。'
           : 'いまチャネルマネージャー（AirHostなど）に入れている料金を、ここに写しておく画面です（自動では取り込まれません）。料金ランクを選んで日付をクリック・ドラッグすると塗れます。曜日の見出しを押すと、その月の同じ曜日をまとめて塗れます。') + '</p>' +
-        '<div class="palette">' + ranks.map(function (r) {
+        '<div class="palette edit-only">' + ranks.map(function (r) {
           return '<button type="button" class="rank' + (!st.erase && r === st.rank ? ' on' : '') + '" data-rank="' + r + '" style="background:' + C.rateColor(prop, r) + '">' + fmtK(r) + '</button>';
         }).join('') +
         '<button type="button" class="rank erase' + (st.erase ? ' on' : '') + '" data-erase="1">消す</button></div>' +
-        '<div class="toolbar"><div>最低泊数 <span class="seg">' + [1, 2, 3].map(function (n) {
+        '<div class="toolbar edit-only"><div>最低泊数 <span class="seg">' + [1, 2, 3].map(function (n) {
           return '<button type="button" data-min="' + n + '" class="' + (st.minStay === n ? 'on' : '') + '">' + (n === 1 ? '制限なし' : n + '泊') + '</button>';
         }).join('') + '</span></div>' + channelPreview(prop, st.erase ? null : st.rank) + '</div>' +
         '<div class="toolbar"><div class="seg"><button type="button" data-shift="-12">‹ 前の12ヶ月</button><button type="button" class="on">' + U.monthLabelY(st.start) + '〜' + U.monthLabelY(endMonth) + '</button><button type="button" data-shift="12">次の12ヶ月 ›</button></div>' +
-        '<div>' + (pendingCount ? '<b class="warn-text">未保存 ' + pendingCount + '日</b> ' : '<span class="muted small">変更はありません</span> ') +
+        '<div class="edit-only">' + (pendingCount ? '<b class="warn-text">未保存 ' + pendingCount + '日</b> ' : '<span class="muted small">変更はありません</span> ') +
         (isPlan ? '<button type="button" class="btn small" id="copyCur">今の料金を下書きにコピー</button> ' : '') +
         '<button type="button" class="btn" id="undo"' + (pendingCount ? '' : ' disabled') + '>取り消す</button> ' +
         '<button type="button" class="btn primary" id="save"' + (pendingCount ? '' : ' disabled') + '>保存する</button></div></div>';
@@ -87,7 +87,7 @@
         var can = paintable(prop, ds, nmap, rooms, today);
         if (v && v.rate) { sum += v.rate; n++; } else if (can) unset++;
         var hol = U.holidayName(ds);
-        var cls = 'rc' + (wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : '') + (can ? ' can' : ' lock') + (full ? ' full' : '') +
+        var cls = 'rc' + (wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : '') + (can ? (S.canEdit() ? ' can' : '') : ' lock') + (full ? ' full' : '') +
           (Object.prototype.hasOwnProperty.call(st.pending, ds) ? ' dirty' : '');
         var style = v && v.rate && !full ? ' style="background:' + C.rateColor(prop, v.rate) + '"' : '';
         var inner = '<b>' + d + '</b>';
@@ -156,11 +156,11 @@
       var html = '<section class="card"><h2>チャネルマネージャーに入れる変更</h2>' +
         '<p class="muted small">保存済みの下書きのうち、今の料金と違う日（空いている先の日だけ）を、同じ料金が続く期間ごとにまとめています。AirHostなどに入れたら「入れた」を押すと、今の料金（レートカレンダー）にも反映されます。</p>';
       if (!ps.length) return html + '<p class="muted">今の料金と違う日はありません。</p></section>';
-      html += '<p><button type="button" class="btn small" id="copyList">一覧をコピー</button> <button type="button" class="btn small" id="applyAll">全部入れた</button></p>' +
+      html += '<p><button type="button" class="btn small" id="copyList">一覧をコピー</button> <button type="button" class="btn small edit-only" id="applyAll">全部入れた</button></p>' +
         '<div class="table-wrap"><table class="grid compact"><thead><tr><th>期間</th><th class="num">日数</th><th class="num">案</th><th>最低泊数</th><th class="num">今の料金</th><th></th></tr></thead><tbody>' +
         ps.map(function (p, i) {
           return '<tr><td>' + periodLabel(p) + '</td><td class="num">' + p.days.length + '</td><td class="num"><b>' + U.yen(p.rate) + '</b></td><td>' + (p.minStay > 1 ? p.minStay + '泊' : 'なし') + '</td>' +
-            '<td class="num muted">' + (p.curRate ? U.yen(p.curRate) : '未設定') + '</td><td><button type="button" class="btn small" data-apply="' + i + '">入れた</button></td></tr>';
+            '<td class="num muted">' + (p.curRate ? U.yen(p.curRate) : '未設定') + '</td><td><button type="button" class="btn small edit-only" data-apply="' + i + '">入れた</button></td></tr>';
         }).join('') + '</tbody></table></div></section>';
       return html;
     }
@@ -183,7 +183,7 @@
       });
 
       function apply(ds) {
-        if (!paintable(prop, ds, nmap, rooms, today)) return false;
+        if (!S.canEdit() || !paintable(prop, ds, nmap, rooms, today)) return false;
         var next = st.erase ? null : { rate: st.rank, minStay: st.minStay };
         var saved = store(prop)[ds] || null;
         if (same(next, saved)) delete st.pending[ds]; else st.pending[ds] = next;

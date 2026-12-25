@@ -20,7 +20,8 @@
     ] },
     { group: '設定', items: [
       { id: 'master', label: '施設の設定' },
-      { id: 'import', label: 'データ取込' },
+      { id: 'import', label: 'データ取込', show: function () { return S.canEdit(); } },
+      { id: 'members', label: 'メンバー', show: function () { return MD.Cloud.enabled && S.isAdmin(); } },
       { id: 'help', label: '使い方' }
     ] }
   ];
@@ -39,7 +40,7 @@
   function renderNav() {
     var html = NAV.map(function (g) {
       return '<div class="nav-group"><div class="nav-title">' + g.group + '</div>' +
-        g.items.map(function (it) {
+        g.items.filter(function (it) { return !it.show || it.show(); }).map(function (it) {
           if (it.soon) return '<span class="nav-item soon" title="これから作ります">' + it.label + '<em>準備中</em></span>';
           return '<a class="nav-item' + (state.view === it.id ? ' active' : '') + '" href="#' + it.id + '">' + it.label + '</a>';
         }).join('') + '</div>';
@@ -72,6 +73,7 @@
     renderPropSelect();
     renderFoot();
     S.data.ui = { propId: state.propId };
+    document.body.classList.toggle('viewer', !S.canEdit());
     var prop = S.property(state.propId);
     var view = MD.views[state.view];
     var head = document.getElementById('pageHead');
@@ -85,13 +87,17 @@
       (prop && needsProp ? '<div class="page-meta">' + U.esc(prop.name) + ' ・ ' + U.esc(prop.category) + ' ・ 基準日 ' + U.esc(state.asOf) +
         ' ・ ' + U.fyLabel(fy) + '（' + (+fy.slice(5)) + '月はじまり）</div>' : '');
 
+    if (needsProp && !prop && !S.canEdit()) {
+      el.innerHTML = '<div class="card empty"><h2>まだデータがありません</h2><p>編集できる人がデータを取り込むと、ここに表示されます。</p></div>';
+      return;
+    }
     if (needsProp && !prop) {
       el.innerHTML = '<div class="card empty">' +
         '<h2>まずはデータを入れましょう</h2>' +
         '<p>AirHost などからダウンロードした<b>予約CSV</b>を取り込むと、施設が自動で登録され、分析が見られるようになります。</p>' +
         '<p><a class="btn primary" href="#import">データ取込へ</a> ' +
-        '<button type="button" class="btn" id="tryDemo">サンプルデータで試す</button></p></div>';
-      document.getElementById('tryDemo').onclick = function () { loadDemo(); };
+        (S.isAdmin() ? '<button type="button" class="btn" id="tryDemo">サンプルデータで試す</button>' : '') + '</p></div>';
+      if (S.isAdmin()) document.getElementById('tryDemo').onclick = function () { loadDemo(); };
       return;
     }
 
@@ -140,8 +146,10 @@
   }
 
   function init() {
-    S.load();
-    state.propId = (S.data.ui && S.data.ui.propId) || '';
+    if (!MD.Cloud.enabled) {
+      S.load();
+      state.propId = (S.data.ui && S.data.ui.propId) || '';
+    }
     var asOf = document.getElementById('asOf');
     asOf.value = state.asOf;
     asOf.onchange = function () {
@@ -151,7 +159,10 @@
       state.asOf = U.today(); asOf.value = state.asOf; render();
     };
     document.getElementById('propSelect').onchange = function (e) {
-      state.propId = e.target.value; S.save(); render();
+      state.propId = e.target.value;
+      S.data.ui = { propId: state.propId };
+      if (MD.Cloud.enabled) MD.Session.rememberProperty(state.propId); else S.save();
+      render();
     };
     window.addEventListener('hashchange', function () {
       var cur = MD.views[state.view];
@@ -161,13 +172,16 @@
           return;
         }
       }
-      fromHash(); render();
+      fromHash();
+      if (MD.Cloud.enabled) { MD.Session.navigate(); return; }
+      render();
     });
     fromHash();
+    if (MD.Cloud.enabled) { MD.Session.start(state); return; }
     if (!S.data.properties.length && state.view === 'summary') state.view = 'summary';
     render();
   }
 
-  MD.App = { render: render, toast: toast, NAV: NAV };
+  MD.App = { render: render, toast: toast, NAV: NAV, state: state };
   document.addEventListener('DOMContentLoaded', init);
 })(window);

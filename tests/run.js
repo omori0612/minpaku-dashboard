@@ -1,8 +1,8 @@
 // node tests/run.js で計算の簡単な確認
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ctx = { console, TextDecoder }; ctx.globalThis = ctx; vm.createContext(ctx);
-['util', 'store', 'importer', 'calc', 'demo'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx));
-const { U, Importer, C, S, Demo } = ctx.MD;
+['util', 'store', 'shards', 'importer', 'calc', 'demo'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx));
+const { U, Importer, C, S, Demo, Shards: Sh } = ctx.MD;
 let fail = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { fail++; console.log('NG', m, a, '!==', b); } else console.log('ok', m); };
 
@@ -39,5 +39,26 @@ const g = all[1]; const nm2 = C.nightMap(g.property, g.bookings, '2026-12-19');
 eq(Object.values(nm2).every(l => l.length <= 4), true, '簡易宿所は1日4室まで');
 eq(d.bookings.length > 100, true, 'デモ予約あり');
 eq(d.bookings.every(b => b.bookedAt <= '2026-12-19'), true, 'デモの予約日は今日まで');
+
+// 共有データの分割・復元・差分
+const data = S.emptyData();
+all.forEach(x => { data.properties.push(x.property); data.bookings.push(...x.bookings); data.comps.push(...x.comps); data.compPrices.push(...x.compPrices); data.actions.push(...x.actions); data.rates[x.property.id] = x.rates; data.plans[x.property.id] = x.plans; });
+data.imports.push({ at: '2026-12-19T01:00:00.000Z', file: 'a.csv', rows: 1, added: 1, updated: 0, total: 1 });
+const clone = o => JSON.parse(JSON.stringify(o));
+const docs = Sh.flatten(data), back = Sh.hydrate(docs, S.emptyData());
+const norm = x => { const c = clone(x); ['bookings', 'comps', 'actions', 'properties'].forEach(k => c[k].sort((a, b) => a.id < b.id ? -1 : 1)); c.compPrices = c.compPrices.map(o => JSON.stringify(o)).sort(); c.bookings = c.bookings.map(b => JSON.stringify(Object.entries(b).sort())); ['rates', 'plans'].forEach(k => { c[k] = Object.entries(c[k]).map(([p, v]) => [p, Object.entries(v).sort()]).sort(); }); return c; };
+eq(JSON.stringify(norm(back)) === JSON.stringify(norm(data)), true, '分割して戻すと同じデータ');
+eq(Math.max(...Object.values(docs).map(x => JSON.stringify(x).length)) < 500000, true, '1文書は1MBの上限に余裕がある');
+eq(Sh.diff(docs, Sh.flatten(back)).length, 0, '変更なしなら書き込みなし');
+const A = clone(back), B = clone(back);           // 2人が同じ状態から別々に変更
+A.properties[0].name = '名前変更'; A.bookings.forEach(b => { if (b.property === back.properties[0].name) b.property = '名前変更'; });
+const month = B.bookings[0].checkin.slice(0, 7), same = B.bookings.filter(b => b.property === B.bookings[0].property && b.checkin.startsWith(month));
+same[0].sales = 1; const gone = same[1].id; A.bookings = A.bookings.filter(b => b.id !== gone);
+const opsA = Sh.diff(docs, Sh.flatten(A)), opsB = Sh.diff(docs, Sh.flatten(B));
+eq([opsA.length, opsB.length], [2, 1], '施設名の変更と予約1件の削除は2文書だけ');
+const merged = Sh.hydrate(Sh.apply(Sh.apply(clone(docs), opsA), opsB), S.emptyData());
+eq([merged.properties[0].name, merged.bookings.find(b => b.id === same[0].id).sales, merged.bookings.some(b => b.id === gone), merged.bookings.length], ['名前変更', 1, false, back.bookings.length - 1], '2人の変更が両方残る');
+const evil = clone(docs); evil['a_x'] = { propId: '', items: { kx: JSON.stringify({ id: '"><img>', propId: back.properties[0].id, date: '2026-01-01' }) } };
+eq(Sh.hydrate(evil, S.emptyData()).actions.length, back.actions.length, 'おかしなIDは読み飛ばす');
 console.log(fail ? fail + ' failed' : 'all passed');
 process.exit(fail ? 1 : 0);

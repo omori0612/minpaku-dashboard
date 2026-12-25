@@ -124,11 +124,11 @@
     ctx.bookings.forEach(function (b) { unregistered[b.channel] = true; });
     p.channels.forEach(function (c) { delete unregistered[c.name]; });
 
-    var html = '<div class="toolbar"><div class="muted small">項目を変えたら、下の「保存する」を押してください。</div>' +
+    var html = '<div class="toolbar edit-only"><div class="muted small">項目を変えたら、下の「保存する」を押してください。</div>' +
       '<div><button type="button" class="btn" id="addProp">＋ 新しい施設を追加</button></div></div>';
 
     if (est) {
-      html += '<section class="card"><h2>予約データからの推定</h2><p class="muted small">取り込んだ予約から読み取った値です。「反映」で下のフォームに入ります（保存はまだされません）。</p><table class="grid compact"><tbody>' +
+      html += '<section class="card edit-only"><h2>予約データからの推定</h2><p class="muted small">取り込んだ予約から読み取った値です。「反映」で下のフォームに入ります（保存はまだされません）。</p><table class="grid compact"><tbody>' +
         estRow('cleaningFee', '清掃費（最も多い額）', est.cleaningFee, U.yen) +
         estRow('capacity', '定員（予約の最大人数）', est.capacity, U.int) +
         estRow('openDate', '開業日（最初のチェックイン）', est.openDate, String) +
@@ -146,15 +146,16 @@
     html += '<section class="card"><h2>販売チャネル</h2><p class="muted small">名前は予約CSVの「予約サイト」と同じにします。手数料率はCSVにOTA手数料の列がない予約に使います。掲載倍率は、直販の料金に対してそのサイトで何倍の値段を出しているか（同じなら1）です。</p>' +
       '<table class="grid compact"><thead><tr><th>名前</th><th>種別</th><th>手数料率（%）</th><th title="直販の料金に対して何倍で掲載するか">掲載倍率</th><th>割引に清掃費を含む</th><th>レート表に出す</th><th></th></tr></thead><tbody id="chBody">' +
       p.channels.map(chRow).join('') + '</tbody></table>' +
-      '<p><button type="button" class="btn small" id="addCh">＋ チャネルを追加</button> ' +
+      '<p class="edit-only"><button type="button" class="btn small" id="addCh">＋ チャネルを追加</button> ' +
       Object.keys(unregistered).map(function (n) { return '<button type="button" class="btn small ghost" data-regch="' + U.esc(n) + '">「' + U.esc(n) + '」を登録</button>'; }).join(' ') +
       '</p></section>';
 
-    html += '<div class="savebar"><button type="button" class="btn" id="revert">入力を元に戻す</button>' +
+    html += '<div class="savebar edit-only"><button type="button" class="btn" id="revert">入力を元に戻す</button>' +
       '<button type="button" class="btn primary" id="save">保存する</button>' +
       '<span class="spacer"></span><button type="button" class="btn danger ghost" id="delProp">この施設を削除</button></div>';
 
     el.innerHTML = html;
+    if (!S.canEdit()) el.querySelectorAll('input, select, textarea').forEach(function (x) { x.disabled = true; });
 
     var catSel = el.querySelector('#f_category');
     catSel.onchange = function () {
@@ -230,8 +231,11 @@
       '<td><input class="ch-markup" type="number" step="0.01" value="' + U.esc(c.markup || 1) + '"></td>' +
       '<td class="c"><input class="ch-dc" type="checkbox"' + (c.discountCleaning ? ' checked' : '') + '></td>' +
       '<td class="c"><input class="ch-tbl" type="checkbox"' + (c.inTable !== false ? ' checked' : '') + '></td>' +
-      '<td><button type="button" class="btn small ghost ch-del">削除</button></td></tr>';
+      '<td><button type="button" class="btn small ghost ch-del edit-only">削除</button></td></tr>';
   }
 
-  MD.views.master = { title: '施設の設定', render: render };
+  MD.views.master = {
+    title: '施設の設定', render: render,
+    reset: function () { draft = null; } // ほかの人の変更を取り込んだら、古い下書きは捨てる
+  };
 })(window);

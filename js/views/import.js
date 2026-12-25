@@ -16,6 +16,12 @@
   }
 
   function render(el, ctx) {
+    pending = null; // 画面を開き直したら、選びかけのファイルはなかったことにする
+    if (!S.canEdit()) {
+      el.innerHTML = '<div class="card empty"><p>データの取込は、「編集できる人」と「管理者」だけが使えます。</p></div>';
+      return;
+    }
+    var shared = !!S.backend, admin = S.isAdmin();
     var per = periodText();
     var html = '';
 
@@ -46,12 +52,14 @@
     // バックアップ
     var hasDemo = S.data.properties.some(function (p) { return /（デモ）$/.test(p.name); });
     html += '<section class="card"><h2>バックアップ・データの整理</h2>' +
-      '<p class="muted small">データはこのブラウザの中にだけ保存されています。別のパソコンで使うときや、念のための控えに、バックアップファイルを保存しておくと安心です。</p>' +
+      '<p class="muted small">' + (shared
+        ? 'データはメンバー全員で共有しています。念のための控えに、ときどきバックアップファイルを保存しておくと安心です。' + (admin ? '<b>「バックアップから戻す」「すべてのデータを消す」は、全員のデータが変わります。</b>' : 'バックアップから戻すなどの操作は、管理者だけができます。')
+        : 'データはこのブラウザの中にだけ保存されています。別のパソコンで使うときや、念のための控えに、バックアップファイルを保存しておくと安心です。') + '</p>' +
       '<p><button type="button" class="btn" id="backup">バックアップを保存</button> ' +
-      '<label class="btn">バックアップから戻す<input type="file" id="restore" accept=".json,application/json" hidden></label> ' +
+      (!admin ? '' : '<label class="btn">バックアップから戻す<input type="file" id="restore" accept=".json,application/json" hidden></label> ' +
       '<button type="button" class="btn ghost" id="demo">サンプルデータを入れる</button> ' +
       (hasDemo ? '<button type="button" class="btn ghost" id="delDemo">サンプルデータを消す</button> ' : '') +
-      '<button type="button" class="btn danger ghost" id="wipe">すべてのデータを消す</button></p></section>';
+      '<button type="button" class="btn danger ghost" id="wipe">すべてのデータを消す</button>') + '</p></section>';
 
     el.innerHTML = html;
 
@@ -146,6 +154,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     };
+    if (!admin) return;
     el.querySelector('#restore').onchange = function (e) {
       var f = e.target.files[0];
       if (!f) return;
@@ -169,7 +178,7 @@
         S.clearAll(); lastResult = null; ctx.toast('すべてのデータを消しました'); ctx.refresh(); return;
       }
       wipe.setAttribute('data-armed', '1');
-      wipe.textContent = 'もう一度押すと全部消えます';
+      wipe.textContent = shared ? 'もう一度押すと、全員のデータが消えます' : 'もう一度押すと全部消えます';
     };
   }
 
@@ -179,5 +188,5 @@
       (r.skipped ? '<br>読めずに飛ばした行：' + r.skipped + '件' : '') + '</div>';
   }
 
-  MD.views.import = { title: 'データ取込', needsProperty: false, render: render };
+  MD.views.import = { title: 'データ取込', needsProperty: false, render: render, busy: function () { return !!pending; } };
 })(window);
