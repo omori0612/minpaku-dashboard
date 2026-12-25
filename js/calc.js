@@ -175,7 +175,7 @@
   var FIXED = [
     [/airbnb/i, '#e8615a'], [/booking/i, '#3b6fd6'], [/expedia/i, '#e3a31b'], [/agoda/i, '#8a63c9'],
     [/じゃらん|jalan/i, '#ef7d32'], [/楽天|rakuten/i, '#c23d7d'], [/vrbo|homeaway/i, '#2a9bb5'],
-    [/直販|自社|direct|公式/i, '#2f9a6a'], [/trip\.?com|ctrip/i, '#4a8fe0']
+    [/直販|直接|自社|direct|公式/i, '#2f9a6a'], [/trip\.?com|ctrip/i, '#4a8fe0']
   ];
   var PALETTE = ['#7a8b99', '#b07d4f', '#5c9e9a', '#a06aa8', '#9aa33c', '#c26b6b'];
   C.channelColor = function (name) {
