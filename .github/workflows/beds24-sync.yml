@@ -1,0 +1,25 @@
+name: Beds24から自動取り込み
+on:
+  schedule:
+    - cron: '17 * * * *' # 1時間ごと
+  workflow_dispatch: # 「Run workflow」ボタンで今すぐ動かす
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beds24-sync
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node sync/beds24-sync.js
+        env:
+          BEDS24_TOKEN: ${{ secrets.BEDS24_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
