@@ -60,6 +60,8 @@
     if (!s) return '';
     var m = s.match(/(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/);
     if (m) return m[1] + '-' + pad(+m[2]) + '-' + pad(+m[3]);
+    m = s.match(/^(\d{4})年?\s*(\d{1,2})月\s*(\d{1,2})/); // Beds24の「2026 10月  9」
+    if (m) return m[1] + '-' + pad(+m[2]) + '-' + pad(+m[3]);
     m = s.match(/^(\d{8})/);
     if (m) return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8);
     m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); // MM/DD/YYYY

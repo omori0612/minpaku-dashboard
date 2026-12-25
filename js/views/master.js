@@ -16,7 +16,8 @@
       { k: 'bedrooms', label: '寝室数', type: 'number' },
       { k: 'openDate', label: '開業日', type: 'date', help: 'これより前は「開業前」として稼働率の計算から外します' },
       { k: 'annualCap', label: '年間営業日数の上限', type: 'number', help: '営業区分を選ぶと自動で入ります（民泊180／簡易宿所・旅館業365）。自治体の条例で日数が短い場合は書き換えてください' },
-      { k: 'fyStartMonth', label: '年度の開始月', type: 'number', min: 1, max: 12 }
+      { k: 'fyStartMonth', label: '年度の開始月', type: 'number', min: 1, max: 12 },
+      { k: 'countBlocks', label: 'Beds24の「Black」も予約として数える', type: 'checkbox', help: 'ふつうはオフ。「Black」は日付をふさぐ登録なので、売上・泊数・稼働率に入れません。自社サイトの予約をBlackで登録しているときだけオンにします' }
     ] },
     { title: '料金（レート表・レートカレンダーで使います）', fields: [
       { k: 'floor', label: '下限（素泊・円）', type: 'number', help: 'これ以上は下げない金額。経営判断なので自動では入りません' },
@@ -117,7 +118,7 @@
 
   function render(el, ctx) {
     var prop = ctx.prop;
-    if (!draft || draftId !== prop.id) { draft = JSON.parse(JSON.stringify(prop)); draftId = prop.id; }
+    if (!draft || draftId !== prop.id || draft.updatedAt !== prop.updatedAt) { draft = JSON.parse(JSON.stringify(prop)); draftId = prop.id; }
     var p = draft;
     var est = estimate(prop, ctx.bookings);
     var unregistered = {};
@@ -177,7 +178,7 @@
       b.onclick = function () {
         readForm(el, draft);
         var n = b.getAttribute('data-regch');
-        draft.channels.push({ name: n, kind: /直販|自社|direct/i.test(n) ? '直販' : 'OTA', feeRate: 0 });
+        draft.channels.push({ name: n, kind: /直販|直接|自社|direct/i.test(n) ? '直販' : 'OTA', feeRate: 0 });
         render(el, ctx);
       };
     });

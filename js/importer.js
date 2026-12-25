@@ -3,7 +3,7 @@
  * 氏名・電話・メールなどの個人情報の列は取り込みません。 */
 (function (root) {
   'use strict';
-  var U = root.MD.U;
+  var U = root.MD.U, B24 = root.MD.Beds24;
 
   /* 取り込む項目と、見つける手がかりになる列名（上ほど優先） */
   var FIELDS = [
@@ -15,6 +15,7 @@
     { key: 'nights', label: '泊数', cands: ['合計日数', '泊数', 'Total days', 'Nights'] },
     { key: 'guests', label: 'ゲスト数', cands: ['ゲスト数', 'Number of guests', '人数', 'Guests'] },
     { key: 'adults', label: '大人', cands: ['大人', 'Adult', 'Adults'] },
+    { key: 'children', label: '子供', cands: ['子供', '子ども', 'Children'] },
     { key: 'bookedAt', label: '予約日', date: true, cands: ['予約日', 'Confirm Date', '予約日時', 'Booking Date', 'Booked', '作成日'] },
     { key: 'status', label: '状態', cands: ['状態', 'ステータス', '予約状態', 'Status'] },
     { key: 'cancel', label: 'キャンセル', cands: ['キャンセル日', 'キャンセル', 'Cancel Date', 'Cancel', 'Cancelled'] },
@@ -117,12 +118,13 @@
       checkin: checkin,
       checkout: checkout,
       nights: nights,
-      guests: U.num(get('guests')) || U.num(get('adults')) || 0,
+      guests: U.num(get('guests')) || (U.num(get('adults')) + U.num(get('children'))) || 0,
       adults: U.num(get('adults')) || 0,
       bookedAt: bookedAt,
       canceled: canceled,
       canceledAt: canceledAt,
       status: String(get('status') || '').trim(),
+      blocked: B24.isBlock(get('status')), // 日付をふさぐための登録（ふつうは集計に入れない）
       sales: U.num(get('sales')),
       cleaning: U.num(get('cleaning')),
       otaFee: Math.abs(U.num(get('otaFee'))),
@@ -141,8 +143,9 @@
     if (/日次|daily/i.test(joined) && !/物件名|property/i.test(joined)) {
       throw new Error('これは「日次データ」のCSVのようです。予約データ（Raw Data）のCSVを選んでください。');
     }
-    var map = detect(header, body);
-    return { header: header, rows: body, map: map };
+    if (B24.isRates(header)) return { kind: 'beds24-rates', header: header, rows: body };
+    if (B24.isBookings(header)) return { kind: 'beds24', header: header, rows: body, map: B24.bookingMap(header) };
+    return { kind: 'generic', header: header, rows: body, map: detect(header, body) };
   }
 
   function missingRequired(map) {
@@ -155,7 +158,7 @@
       var b = toBooking(r, an.map);
       if (b) list.push(b); else skipped++;
     });
-    return { bookings: list, skipped: skipped, dropped: personalColumns(an.header, an.map) };
+    return { bookings: list, skipped: skipped, dropped: an.kind === 'beds24' ? B24.personalColumns(an.header) : personalColumns(an.header, an.map) };
   }
 
   root.MD.Importer = {

@@ -31,6 +31,7 @@
       annualCap: 365,      // 年間営業日数の上限（民泊180／簡易宿所・旅館業365）
       fyStartMonth: 4,     // 年度の開始月
       salesIncludesCleaning: true, // CSVの売上に清掃費が含まれているか
+      countBlocks: false,  // Beds24の「Black」（ブロック）も予約として数えるか
       cleaningFee: 0,      // ゲストに請求する清掃費（1件あたり）
       cleaningCost: 0,     // 清掃の実費（1件あたり）
       mgmtRate: 0,         // 管理手数料率（%）
@@ -99,7 +100,7 @@
       return S.data.properties.filter(function (p) { return p.name === name; })[0] || null;
     },
     bookingsOf: function (prop) {
-      return S.data.bookings.filter(function (b) { return b.property === prop.name; });
+      return S.data.bookings.filter(function (b) { return b.property === prop.name && (!b.blocked || prop.countBlocks); });
     },
 
     upsertProperty: function (p) {
