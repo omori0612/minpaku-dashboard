@@ -3,7 +3,7 @@
 //   Firestoreエミュレータを起動し、FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 を付けると、読み書きも通しで確認
 //   （firebase emulators:exec --project demo-minpaku --only firestore "node tests/sync.js"）
 const http = require('http'), path = require('path'), { spawn } = require('child_process');
-const { sync, jstDate, U, Shards } = require('../sync/convert');
+const { sync, describe, jstDate, U, Shards } = require('../sync/convert');
 let fail = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { fail++; console.log('NG', m, JSON.stringify(a), '!==', JSON.stringify(b)); } else console.log('ok', m); };
 
@@ -52,6 +52,9 @@ function check(d) {
 }
 const first = sync(start(), api(), opt), docs = Shards.apply(start(), first.ops);
 check(view(docs));
+const D1 = describe(first.ops, start());
+eq(/予約（.*sales/.test(D1) && /料金（削除・追加）/.test(D1), true, '変わった種類と項目名がわかる');
+eq(/\d{3}|架空|Booking/.test(D1), false, '公開される記録に中身や日付を出さない');
 eq(view(docs).imports.length, 1, '取込の記録が1件');
 eq(sync(docs, api(), Object.assign({}, opt, { now: new Date(Date.now() + 1).toISOString() })).ops, [], '同じ内容なら何も書かない');
 const renamed = api(); renamed.properties[0].name = '別の名前';
@@ -102,7 +105,8 @@ async function e2e() {
       d[x.name.split('/').pop()] = { propId: x.fields.propId.stringValue, items: i };
     }); return d;
   };
-  eq(await run(), [0, '取り込みました。'], '通し：1回目');
+  const r1 = await run();
+  eq([r1[0], /^取り込みました。変わったところ：/.test(r1[1])], [0, true], '通し：1回目');
   check(view(await load()));
   eq(await run(), [0, '変わりはありませんでした。'], '通し：2回目');
   eq(seen.find(u => u.pathname === '/bookings').searchParams.getAll('status').length, 5, 'キャンセルとBlackも頼んでいる');

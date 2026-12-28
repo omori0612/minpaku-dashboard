@@ -122,4 +122,23 @@ function countChanged(list, old) {
   return list.filter(b => old[b.id] && JSON.stringify(b) !== JSON.stringify(old[b.id])).length;
 }
 
-module.exports = { sync, toBooking, priceKey, jstDate, U, Shards, CONFIG, CHECK_DAYS_BACK };
+/* どの種類の、どの項目が変わったか（名前だけ。中身・日付・件数は含めない）。
+ * 実行の記録は公開されるので、値は絶対に入れない。 */
+const KINDS = { p: '施設', b: '予約', r: '料金', i: '取込の記録' };
+function describe(ops, docs) {
+  const out = {};
+  ops.forEach(op => {
+    const kind = KINDS[op.id[0]] || 'その他', f = out[kind] = out[kind] || {};
+    const items = (docs[op.id] && docs[op.id].items) || {};
+    if (op.del.length) f['削除'] = true;
+    Object.keys(op.set).forEach(k => {
+      if (!(k in items)) { f['追加'] = true; return; }
+      const a = JSON.parse(items[k]), b = JSON.parse(op.set[k]);
+      const names = Object.keys(Object.assign({}, a, b)).filter(n => JSON.stringify(a[n]) !== JSON.stringify(b[n]));
+      if (names.length) names.forEach(n => { f[n] = true; }); else f['並び順だけ'] = true;
+    });
+  });
+  return Object.keys(out).map(k => k + '（' + Object.keys(out[k]).sort().join('・') + '）').join('、');
+}
+
+module.exports = { describe, sync, toBooking, priceKey, jstDate, U, Shards, CONFIG, CHECK_DAYS_BACK };

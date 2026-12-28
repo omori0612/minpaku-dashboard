@@ -5,7 +5,7 @@
  * 予約の中身・件数・エラーの本文は表示しない。 */
 'use strict';
 const crypto = require('crypto');
-const { sync, toBooking, priceKey, U, CONFIG, jstDate, CHECK_DAYS_BACK } = require('./convert');
+const { sync, describe, toBooking, priceKey, U, CONFIG, jstDate, CHECK_DAYS_BACK } = require('./convert');
 
 const BEDS24 = process.env.BEDS24_URL || 'https://api.beds24.com/v2'; // テストで差し替える
 const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST;
@@ -125,11 +125,13 @@ async function main() {
   const now = new Date().toISOString(), today = jstDate(now), rateTo = U.addDays(today, 365);
   const api = await readBeds24(today, rateTo);
   const db = await firestore(sa);
-  const r = sync(await db.read(), api, { now, today, rateFrom: today, rateTo, priceName: PRICE_NAME });
+  const docs = await db.read();
+  const r = sync(docs, api, { now, today, rateFrom: today, rateTo, priceName: PRICE_NAME });
   if (r.empty) return console.log('共有データがまだ空なので、何もしませんでした。先にダッシュボードにログインして、データを取り込んでください。');
   if (r.unmatched) throw new Error('Beds24とダッシュボードで、同じ名前の施設が見つかりません');
+  const kinds = describe(r.ops, docs);
   await db.write(r.ops);
-  console.log(r.ops.length ? '取り込みました。' : '変わりはありませんでした。');
+  console.log(r.ops.length ? '取り込みました。変わったところ：' + kinds : '変わりはありませんでした。');
 }
 
 main().catch(e => { console.error('失敗しました：' + e.message); process.exit(1); });
