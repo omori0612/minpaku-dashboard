@@ -56,6 +56,11 @@ eq(view(docs).imports.length, 1, '取込の記録が1件');
 eq(sync(docs, api(), Object.assign({}, opt, { now: new Date(Date.now() + 1).toISOString() })).ops, [], '同じ内容なら何も書かない');
 const renamed = api(); renamed.properties[0].name = '別の名前';
 eq(sync(docs, renamed, opt).ops, [], 'Beds24側で名前が変わっても同じ施設とみなす');
+const more = api(); more.properties.push({ id: 777, name: 'よその宿', roomTypes: [] });
+const md = view(Shards.apply(start(), sync(start(), more, opt).ops));
+eq([md.properties.length, md.bookings.some(b => b.id === '5'), /よその宿/.test(md.imports[0].note)], [1, false, true], 'ダッシュボードに無い施設は増やさず、記録に残す');
+const un = api(); un.properties[0].name = 'よその宿';
+eq(sync(start(), un, opt), { unmatched: true, ops: [] }, '同じ名前の施設が無ければ何も書かない');
 const noPrice = api(); delete noPrice.bookings[0].price;
 let msg = ''; try { sync(docs, noPrice, opt); } catch (e) { msg = e.message; }
 eq(/bookings-financial/.test(msg), true, '金額が読めないときは0円で上書きせず止まる');

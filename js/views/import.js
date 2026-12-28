@@ -50,7 +50,7 @@
     html += '<section class="card"><h2>取込の記録</h2>' + (logs.length
       ? '<div class="table-wrap"><table class="grid compact"><thead><tr><th>日時</th><th>ファイル</th><th>行数</th><th>新規</th><th>更新</th><th>合計件数</th><th>新しく登録した施設</th></tr></thead><tbody>' +
         logs.map(function (l) {
-          return '<tr><td>' + U.esc(l.at.replace('T', ' ').slice(0, 16)) + '</td><td>' + U.esc(l.file) + '</td><td class="num">' + l.rows + '</td><td class="num">' + l.added +
+          return '<tr><td>' + U.esc(l.at.replace('T', ' ').slice(0, 16)) + '</td><td>' + U.esc(l.file) + (l.kind === 'sync' && l.note ? '<br><small class="muted">' + U.esc(l.note) + '</small>' : '') + '</td><td class="num">' + l.rows + '</td><td class="num">' + l.added +
             '</td><td class="num">' + l.updated + '</td><td class="num">' + l.total + '</td><td>' + U.esc((l.newProps || []).join('、')) + '</td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<p class="muted">まだ取り込んでいません。</p>') + '</section>';

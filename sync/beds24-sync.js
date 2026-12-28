@@ -127,6 +127,7 @@ async function main() {
   const db = await firestore(sa);
   const r = sync(await db.read(), api, { now, today, rateFrom: today, rateTo, priceName: PRICE_NAME });
   if (r.empty) return console.log('共有データがまだ空なので、何もしませんでした。先にダッシュボードにログインして、データを取り込んでください。');
+  if (r.unmatched) throw new Error('Beds24とダッシュボードで、同じ名前の施設が見つかりません');
   await db.write(r.ops);
   console.log(r.ops.length ? '取り込みました。' : '変わりはありませんでした。');
 }

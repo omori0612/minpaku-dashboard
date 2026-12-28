@@ -68,15 +68,11 @@ function sync(docs, api, opt) {
   const before = Shards.flatten(S.data), notes = [];
   const old = {};
   S.data.bookings.forEach(b => { old[b.id] = b; });
-  const list = [], props = {}, created = [];
+  const list = [], props = {}, others = [];
 
   api.properties.forEach(bp => {
     let p = S.data.properties.find(x => x.beds24Id === bp.id) || S.data.properties.find(x => !x.beds24Id && x.name === bp.name);
-    if (!p) {
-      // 同じ名前の施設が別のBeds24の施設と結びついているときは、名前がぶつからないようにする
-      const name = S.propertyByName(bp.name) ? bp.name + '（Beds24 ' + bp.id + '）' : bp.name;
-      S.ensureProperties([name]); p = S.propertyByName(name); created.push(name);
-    }
+    if (!p) { others.push(bp.name); return; } // リンクされた別の施設まで勝手に増やさない
     if (p.beds24Id !== bp.id) { p.beds24Id = bp.id; p.updatedAt = opt.now; }
     props[bp.id] = p;
 
@@ -100,6 +96,9 @@ function sync(docs, api, opt) {
     }
   });
 
+  if (!Object.keys(props).length) return { unmatched: true, ops: [] };
+  if (others.length) notes.push('ダッシュボードに同じ名前の施設が無いため、取り込んでいません：' + others.join('、'));
+
   api.bookings.forEach(r => {
     const p = props[r.propertyId];
     const b = p && toBooking(r, p.name, old[String(r.id)], opt.today);
@@ -113,7 +112,7 @@ function sync(docs, api, opt) {
   if (ops.length || !last || jstDate(last.at) !== opt.today) {
     S.data.imports.push({
       at: opt.now, file: 'Beds24から自動', kind: 'sync', rows: list.length, added: merged.added, updated: countChanged(list, old),
-      total: S.data.bookings.length, newProps: created, note: notes.join(' / ')
+      total: S.data.bookings.length, newProps: [], note: notes.join(' / ')
     });
     if (S.data.imports.length > 200) S.data.imports = S.data.imports.slice(-200);
   }
