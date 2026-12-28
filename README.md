@@ -81,3 +81,14 @@
 - 共有データは `js/shards.js` で施設・月ごとの文書に分け、変わった項目だけを書き込みます。
 - `vendor/firebase/` は npm の `firebase` 13.5.1 に入っている compat 版です。
 - 取込テスト用のCSV：`sample/airhost-sample.csv`（架空のデータ）
+
+## Beds24の自動取り込み
+
+GitHub Actions（`.github/workflows/beds24-sync.yml`）が1時間ごとに Beds24 API V2 から予約と料金を読み、共有データ（Firestore）に保存します。Beds24 側のデータは変えません。
+
+- 必要な Secrets：`BEDS24_TOKEN`（Beds24の長期トークン。読み取り専用。bookings・bookings-financial・inventory・properties の権限。**bookings-personal は付けない**）、`FIREBASE_SERVICE_ACCOUNT`（Firebaseのサービスアカウントの鍵のJSON）。未登録のあいだは何もしません。
+- 鍵はリポジトリやチャットに貼らないでください。実行の記録は公開されるため、予約の中身や件数は表示しません。結果は画面の「取込の記録」で確認できます。
+- 予約は400日前から2年先のチェックイン分、料金は今日から365日分（「Bcom Standard」）を読みます。レートカレンダーの「今の料金」は Beds24 の内容で上書きされます。
+- Beds24 から**完全に削除**した予約は自動では消えません（キャンセルは反映されます）。
+- 公開リポジトリに60日間動きがないと、GitHub が定期実行を止めます。止まったら Actions の画面から有効に戻してください。
+- テスト：`node tests/sync.js`
