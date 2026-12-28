@@ -80,6 +80,7 @@ async function e2e() {
     const u = new URL(q.url, 'http://x'), a = api(); seen.push(u);
     r.setHeader('content-type', 'application/json');
     if (q.headers.token !== 'tok') { r.statusCode = 401; return r.end('{"success":false,"secret":"x"}'); }
+    if (u.pathname === '/authentication/details') return r.end(J({ validToken: true, token: { scopes: ['read:bookings', 'read:inventory'] } }));
     const page = +(u.searchParams.get('page') || 1);
     if (u.pathname === '/bookings') return r.end(J({ success: true, data: page === 1 ? a.bookings.slice(0, 2) : a.bookings.slice(2), pages: { nextPageExists: page === 1 } }));
     const data = u.pathname === '/properties' ? a.properties : [{ propertyId: 9, roomId: 8, calendar: a.calendars[8] }];
@@ -102,5 +103,9 @@ async function e2e() {
   eq(seen.find(u => u.pathname === '/bookings').searchParams.getAll('status').length, 5, 'キャンセルとBlackも頼んでいる');
   eq(await run({ BEDS24_TOKEN: 'bad' }), [1, '失敗しました：Beds24の/properties：エラー 401（鍵や権限を確認してください）'], '通し：鍵が違うとき、応答の中身は表示しない');
   eq((await run({ BEDS24_TOKEN: '', FIREBASE_SERVICE_ACCOUNT: '' }))[0], 0, '鍵が未登録なら何もしない');
+  const chk = await run({ FIREBASE_SERVICE_ACCOUNT: '', GITHUB_EVENT_NAME: 'workflow_dispatch' });
+  eq([chk[0], /使えます/.test(chk[1]), /予約：読めました/.test(chk[1]), /」：見つかりました/.test(chk[1]), /secret|40000|注意/.test(chk[1])], [0, true, true, true, false], 'Beds24の鍵だけのときは確認だけする');
+  const sch = await run({ FIREBASE_SERVICE_ACCOUNT: '', GITHUB_EVENT_NAME: 'schedule' });
+  eq([sch[0], /何もしませんでした/.test(sch[1])], [0, true], '設定の途中の定期実行は失敗にしない');
   srv.close();
 }

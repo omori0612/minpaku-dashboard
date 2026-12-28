@@ -123,4 +123,4 @@ function countChanged(list, old) {
   return list.filter(b => old[b.id] && JSON.stringify(b) !== JSON.stringify(old[b.id])).length;
 }
 
-module.exports = { sync, toBooking, jstDate, U, Shards, CONFIG, CHECK_DAYS_BACK };
+module.exports = { sync, toBooking, priceKey, jstDate, U, Shards, CONFIG, CHECK_DAYS_BACK };

@@ -5,7 +5,7 @@
  * 予約の中身・件数・エラーの本文は表示しない。 */
 'use strict';
 const crypto = require('crypto');
-const { sync, U, CONFIG, jstDate, CHECK_DAYS_BACK } = require('./convert');
+const { sync, toBooking, priceKey, U, CONFIG, jstDate, CHECK_DAYS_BACK } = require('./convert');
 
 const BEDS24 = process.env.BEDS24_URL || 'https://api.beds24.com/v2'; // テストで差し替える
 const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST;
@@ -95,10 +95,29 @@ async function accessToken(sa) {
   return j.access_token;
 }
 
+/* Beds24の鍵だけで確かめられることを調べる。予約の中身は表示しない */
+async function checkBeds24() {
+  const d = await request('Beds24の鍵の確認', BEDS24 + '/authentication/details', { headers: { token: process.env.BEDS24_TOKEN, accept: 'application/json' } });
+  if (!d.validToken) throw new Error('Beds24の鍵が正しくありません。招待コード（invite code）ではなく、長期トークン（long life token）を登録してください');
+  const scopes = (d.token && d.token.scopes) || [];
+  console.log('Beds24の鍵：使えます。権限：' + scopes.join(', '));
+  if (scopes.some(s => /personal/.test(s))) console.log('注意：個人情報の権限（bookings-personal）が付いています。外した鍵に作り直すことをおすすめします。');
+  if (scopes.some(s => /^(write|delete|all|post|patch):/.test(s))) console.log('注意：書き込みの権限が付いています。読み取りだけの鍵に作り直すことをおすすめします。');
+  const today = jstDate(new Date().toISOString()), api = await readBeds24(today, U.addDays(today, 365));
+  api.bookings.forEach(r => toBooking(r, 'x', null, today)); // 金額が読めなければここで止まる
+  console.log('予約：' + (api.bookings.length ? '読めました。' : '1件も見つかりませんでした。'));
+  const found = api.properties.some(p => (p.roomTypes || []).some(r => priceKey(r, PRICE_NAME)));
+  console.log('料金「' + PRICE_NAME + '」：' + (found ? '見つかりました。' : '見つかりませんでした。'));
+  console.log('FIREBASE_SERVICE_ACCOUNT がまだ登録されていないので、保存はしていません。');
+}
+
 async function main() {
   const t = process.env.BEDS24_TOKEN, k = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!t && !k) return console.log('鍵がまだ登録されていないので、何もしませんでした。');
-  if (!t || !k) throw new Error((t ? 'FIREBASE_SERVICE_ACCOUNT' : 'BEDS24_TOKEN') + ' が登録されていません');
+  if (!t || !k) { // 設定の途中。手で動かしたときだけ、Beds24の鍵を試す（保存はしない）
+    if (t && process.env.GITHUB_EVENT_NAME !== 'schedule') return checkBeds24();
+    return console.log((t ? 'FIREBASE_SERVICE_ACCOUNT' : 'BEDS24_TOKEN') + ' がまだ登録されていないので、何もしませんでした。');
+  }
   let sa;
   try { sa = JSON.parse(k); } catch (e) { throw new Error('FIREBASE_SERVICE_ACCOUNT の中身がJSONとして読めません。ファイルの中身を全部貼り付けてください'); }
   if (!EMULATOR && sa.project_id !== CONFIG.firebase.projectId) throw new Error('FIREBASE_SERVICE_ACCOUNT が別のFirebaseプロジェクトのものです');
