@@ -53,7 +53,7 @@ function check(d) {
 const first = sync(start(), api(), opt), docs = Shards.apply(start(), first.ops);
 check(view(docs));
 const D1 = describe(first.ops, start());
-eq(/予約（.*sales/.test(D1) && /料金（削除・追加）/.test(D1), true, '変わった種類と項目名がわかる');
+eq(D1, '施設（beds24Id・ceiling・floor・step1・step2・stepBoundary・updatedAt）、予約（削除・追加）、料金（削除・追加）、取込の記録（追加）', '変わった種類と項目名がわかる');
 eq(/\d{3}|架空|Booking/.test(D1), false, '公開される記録に中身や日付を出さない');
 eq(view(docs).imports.length, 1, '取込の記録が1件');
 eq(sync(docs, api(), Object.assign({}, opt, { now: new Date(Date.now() + 1).toISOString() })).ops, [], '同じ内容なら何も書かない');
