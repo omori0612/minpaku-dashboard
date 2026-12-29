@@ -194,7 +194,7 @@
       root.addEventListener('offline', onStatus);
       root.addEventListener('beforeunload', function (e) { if (Cloud.pending()) { e.preventDefault(); e.returnValue = ''; } });
       Cloud.start({
-        onAuth: onAuth, onReady: onReady, onRemote: onRemote, onStatus: onStatus, onSaved: function () { touched = false; },
+        onAuth: onAuth, onReady: onReady, onRemote: onRemote, onSync: MD.App.renderFoot, onStatus: onStatus, onSaved: function () { touched = false; },
         onError: function (t) { MD.App.toast(t, true); }
       });
     },

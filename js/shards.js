@@ -1,7 +1,8 @@
 /* 共有データの分け方。
  * S.data をまるごと1つで保存すると、2人が同時に使ったときに片方の変更が消えてしまうため、
  * 施設・月ごとの小さな文書に分け、変わった項目だけを書き込みます。
- *   文書ID → { propId, items: { キー: 中身のJSON } } */
+ *   文書ID → { propId, items: { キー: 中身のJSON } }
+ * 例外：s_beds24 は自動取り込みが最後に成功した時刻だけの文書で、S.data には入れない（cloud.js が直接読む）。 */
 (function (root) {
   'use strict';
   var ID = /^[A-Za-z0-9_-]+$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,6 +43,7 @@
     data.compPrices.forEach(function (c) {
       put(docs, 'q_' + c.propId + '_' + c.collected.slice(0, 7), c.propId, [c.compId, c.stay, c.collected].join('|'), c);
     });
+    (data.rateLog || []).forEach(function (r) { put(docs, 'h_' + r.propId + '_' + r.at.slice(0, 7), r.propId, r.at, r); });
     data.imports.forEach(function (m) { put(docs, 'i_' + m.at.slice(0, 4), '', m.at, m); });
     return docs;
   }
@@ -79,6 +81,17 @@
     each('c_', function (c) { if (names[c.propId] && ID.test(c.id)) d.comps.push(c); });
     d.actions.sort(byId); d.comps.sort(byId);
     each('q_', function (c) { if (names[c.propId] && ID.test(c.compId) && DAY.test(c.stay) && DAY.test(c.collected)) d.compPrices.push(c); });
+    d.rateLog = d.rateLog || [];
+    each('h_', function (r) {
+      if (!names[r.propId] || isNaN(Date.parse(r.at)) || !Array.isArray(r.items)) return;
+      r.items = r.items.filter(function (x) {
+        if (!x || !Array.isArray(x.d) || !x.d.length || !x.d.every(function (p) { return Array.isArray(p) && DAY.test(p[0]) && DAY.test(p[1]); })) return false;
+        ['o', 'n', 'om', 'nm'].forEach(function (k) { x[k] = +x[k] || 0; });
+        return true;
+      });
+      if (r.items.length) d.rateLog.push(r);
+    });
+    d.rateLog.sort(function (a, b) { return a.at < b.at ? -1 : 1; });
     each('i_', function (m) {
       if (typeof m.at !== 'string') return;
       ['rows', 'added', 'updated', 'total'].forEach(function (n) { m[n] = +m[n] || 0; });
@@ -116,5 +129,5 @@
     return kx.length === Object.keys(y).length && kx.every(function (k) { return x[k] === y[k]; });
   }
 
-  root.MD.Shards = { flatten: flatten, hydrate: hydrate, diff: diff, apply: apply, sameItems: sameItems };
+  root.MD.Shards = { SYNC_DOC: 's_beds24', flatten: flatten, hydrate: hydrate, diff: diff, apply: apply, sameItems: sameItems };
 })(typeof window !== 'undefined' ? window : globalThis);

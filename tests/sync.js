@@ -31,6 +31,7 @@ const start = () => ({
   b_pA_2020: { propId: 'pA', items: {} },
   ['b_pA_' + U.monthKey(day(60))]: { propId: 'pA', items: { k1: J({ id: '1', checkin: day(60), checkout: day(61), nights: 1, cleaning: 3000, canceled: false }), kair: J({ id: 'air', checkin: day(60), checkout: day(61), nights: 1, canceled: false }) } }
 });
+const SHUT = { rate: 0, minStay: 1, closed: true };
 const emptyData = () => ({ version: 1, properties: [], bookings: [], imports: [], ui: {}, actions: [], rates: {}, plans: {}, comps: [], compPrices: [] });
 const view = docs => Shards.hydrate(docs, emptyData());
 
@@ -46,14 +47,14 @@ function check(d) {
     [day(10), 2, 3, 40000, 5000, 'Booking.com', 3000, day(-4)], '予約の中身（日本の日付、清掃費は残す）');
   eq([by[2].blocked, by[2].channel, by[2].status], [true, '直接予約', 'Black'], 'Blackはブロック');
   eq([by[3].canceled, by[3].canceledAt], [true, day(-1)], 'キャンセル日');
-  eq(d.rates.pA, { [today]: { rate: 60000, minStay: 1 }, [day(1)]: { rate: 60000, minStay: 1 }, [day(2)]: { rate: 60000, minStay: 1 }, [day(3)]: { rate: 70000, minStay: 2 } }, '料金（Blackoutの日は消す）');
+  eq(d.rates.pA, { [today]: { rate: 60000, minStay: 1 }, [day(1)]: { rate: 60000, minStay: 1 }, [day(2)]: { rate: 60000, minStay: 1 }, [day(3)]: { rate: 70000, minStay: 2 }, [day(4)]: SHUT, [day(5)]: SHUT }, '料金（Blackoutの日は販売停止）');
   eq([d.properties.length, d.properties[0].beds24Id, d.properties[0].floor, d.properties[0].ceiling], [1, 9, 60000, 70000], '施設と結びつけ、下限・上限を仮に入れる');
   eq(/Secret|secret|Taro/.test(J(d)), false, '個人情報が残らない');
 }
 const first = sync(start(), api(), opt), docs = Shards.apply(start(), first.ops);
 check(view(docs));
 const D1 = describe(first.ops, start());
-eq(D1, '施設（beds24Id・ceiling・floor・step1・step2・stepBoundary・updatedAt）、予約（削除・追加）、料金（削除・追加）、取込の記録（追加）', '変わった種類と項目名がわかる');
+eq(D1, '施設（beds24Id・ceiling・floor・rateMinus・step1・step2・stepBoundary・updatedAt）、予約（削除・追加）、料金（closed・rate・追加）、取込の記録（追加）', '変わった種類と項目名がわかる');
 eq(/\d{3}|架空|Booking/.test(D1), false, '公開される記録に中身や日付を出さない');
 eq(view(docs).imports.length, 1, '取込の記録が1件');
 eq(sync(docs, api(), Object.assign({}, opt, { now: new Date(Date.now() + 1).toISOString() })).ops, [], '同じ内容なら何も書かない');
@@ -67,6 +68,22 @@ eq(sync(start(), un, opt), { unmatched: true, ops: [] }, '同じ名前の施設�
 const noPrice = api(); delete noPrice.bookings[0].price;
 let msg = ''; try { sync(docs, noPrice, opt); } catch (e) { msg = e.message; }
 eq(/bookings-financial/.test(msg), true, '金額が読めないときは0円で上書きせず止まる');
+// 料金の変更履歴
+const later = n => Object.assign({}, opt, { now: new Date(Date.now() + n * 1000).toISOString() });
+eq(view(docs).rateLog, [], '初めての取り込みは変更とみなさない');
+const chg = api();
+chg.calendars[8] = [{ from: today, to: today, price2: 60000, minStay: 1 }, { from: day(1), to: day(1), price2: 55000, minStay: 1 }, { from: day(2), to: day(2), price2: 60000, minStay: 1 },
+  { from: day(3), to: day(3), price2: 55000, minStay: 2, override: 'blackout' }, { from: day(4), to: day(4), price2: 70000, minStay: 1, override: 'none' }, { from: day(5), to: day(5), price2: 70000, override: 'blackout' }];
+const o2 = later(2), docs2 = Shards.apply(Object.assign({}, docs), sync(docs, chg, o2).ops);
+eq(view(docs2).rateLog, [{ propId: 'pA', at: o2.now, items: [
+  { o: 60000, n: 55000, om: 1, nm: 1, d: [[day(1), day(1)]] }, { o: 70000, n: -1, om: 2, nm: 0, d: [[day(3), day(3)]] }, { o: -1, n: 70000, om: 0, nm: 1, d: [[day(4), day(4)]] }] }], '値下げ・販売停止・販売再開を記録');
+eq(sync(docs2, chg, later(3)).ops, [], '変わらなければ履歴も増えない');
+const fee = Object.assign({}, docs2), fp = JSON.parse(fee.p_pA.items.kv); fp.cleaningFee = 5000; fee.p_pA = { propId: 'pA', items: { kv: J(fp) } };
+const vf = view(Shards.apply(Object.assign({}, fee), sync(fee, chg, later(4)).ops));
+eq([vf.rateLog.length, vf.rates.pA[day(1)].rate], [1, 50000], '清掃費の設定を変えただけなら、料金の変更とみなさない');
+const far = api(); far.calendars[8].push({ from: day(365), to: day(366), price2: 80000, minStay: 1 });
+const tomo = Object.assign(later(5), { today: day(1), rateFrom: day(1), rateTo: day(366), now: new Date(Date.now() + 864e5).toISOString() });
+eq(view(Shards.apply(Object.assign({}, docs), sync(docs, far, tomo).ops)).rateLog[0].items.map(x => x.d), [[[day(365), day(365)]]], '読む期間が延びて見えた日は記録せず、前から読んでいた日だけ記録');
 const noCal = api(); noCal.calendars = {};
 eq(sync(docs, noCal, opt).ops.some(o => /^r_/.test(o.id)), false, '料金が1日も無ければ、今の料金を消さない');
 
@@ -109,6 +126,8 @@ async function e2e() {
   eq([r1[0], /^取り込みました。変わったところ：/.test(r1[1])], [0, true], '通し：1回目');
   check(view(await load()));
   eq(await run(), [0, '変わりはありませんでした。'], '通し：2回目');
+  const beat = (await load()).s_beds24;
+  eq([Object.keys(beat.items), Date.now() - Date.parse(JSON.parse(beat.items.kat)) < 60000], [['kat'], true], '通し：変わりがなくても最後に成功した時刻を残す');
   eq(seen.find(u => u.pathname === '/bookings').searchParams.getAll('status').length, 5, 'キャンセルとBlackも頼んでいる');
   eq(await run({ BEDS24_TOKEN: 'bad' }), [1, '失敗しました：Beds24の/properties：エラー 401（鍵や権限を確認してください）'], '通し：鍵が違うとき、応答の中身は表示しない');
   eq((await run({ BEDS24_TOKEN: '', FIREBASE_SERVICE_ACCOUNT: '' }))[0], 0, '鍵が未登録なら何もしない');

@@ -53,6 +53,12 @@
     return startKey.slice(0, 4) + '年度';
   };
 
+  /* 保存してある時刻（UTC）→ 日本時間の 'YYYY-MM-DD HH:MM' */
+  U.jst = function (iso) {
+    var t = Date.parse(iso);
+    return isNaN(t) ? '' : new Date(t + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  };
+
   /* いろいろな書き方の日付を 'YYYY-MM-DD' にそろえる。読めなければ '' */
   U.normDate = function (v) {
     if (v == null) return '';

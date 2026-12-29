@@ -133,7 +133,7 @@
       cells.lead += '<td class="c small">' + list.map(function (b) { return b.bookedAt ? U.diffDays(b.bookedAt, b.checkin) : ''; }).join('<br>') + '</td>';
       cells.price += '<td class="c small">' + list.map(function (b) { return Math.round(C.roomOf(b, prop) / b.nights / 1000) + 'k'; }).join('<br>') + '</td>';
       var r = rates[ds];
-      cells.rate += '<td class="c small">' + (r && r.rate ? Math.round(r.rate / 100) / 10 + 'k' + (r.minStay > 1 ? '<br>' + r.minStay + '泊〜' : '') : '') + '</td>';
+      cells.rate += '<td class="c small">' + (r && r.rate ? Math.round(r.rate / 100) / 10 + 'k' + (r.minStay > 1 ? '<br>' + r.minStay + '泊〜' : '') : r && r.closed ? '<span class="muted">停止</span>' : '') + '</td>';
       cells.ly += '<td class="c' + (lyFinal ? (lyBefore ? ' hit' : ' later') : '') + '">' +
         (lyFinal ? (lyBefore ? '済' : '後') : '') + (rooms > 1 ? '<div class="muted small">' + lyBefore + '→' + lyFinal + '</div>' : '') + '</td>';
       cells.lyDate += '<td class="c small muted">' + lyDs.slice(5).replace('-', '/') + '</td>';
