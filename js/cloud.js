@@ -144,8 +144,6 @@
     var user = Cloud.user;
     stops.push(db.collection('data').onSnapshot({ includeMetadataChanges: true }, function (q) {
       if (user !== Cloud.user) return;
-      // 通信できないときの「空っぽ」を本物の空と取り違えないよう、サーバーから届くまで待つ
-      if (!ready && q.metadata.fromCache) return;
       q.docChanges().forEach(function (c) {
         var next = c.type === 'removed' ? null : { propId: c.doc.get('propId') || '', items: c.doc.get('items') || {} };
         if (Sh.sameItems(mirror[c.doc.id], next)) return;
@@ -153,6 +151,9 @@
         stale = true;
       });
       if (!ready) {
+        // 通信できないときの「空っぽ」を本物の空と取り違えないよう、サーバーの確認が済むまで待つ。
+        // 文書は確認の前に届くことがあり、二度は届かないので、上で必ず受け取っておく
+        if (q.metadata.fromCache) return;
         ready = true;
         Cloud.pull();
         S.backend = { save: save };
