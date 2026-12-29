@@ -49,6 +49,8 @@
   /* 予約を1泊ずつに分けた一覧を作る：{ 'YYYY-MM-DD': [ {b, gross, room, net} ] } */
   C.nightMap = function (prop, bookings, asOf) {
     var map = {};
+    // 日付の一覧（Object.keys）にまざらないように、販売停止の日は見えない項目として持たせる
+    Object.defineProperty(map, 'closed', { value: C.closedMap(prop, asOf) });
     bookings.forEach(function (b) {
       if (!C.activeAsOf(b, asOf)) return;
       var c = C.costsOf(b, prop);
@@ -61,22 +63,41 @@
     return map;
   };
 
-  /* その月に売れる部屋数×日数（開業前は数えない） */
-  C.available = function (prop, monthKey, untilDate) {
+  /* 販売停止の日 { 'YYYY-MM-DD': 停止中の部屋数 }
+   * Beds24の「Black」（1件で1室）と、カレンダーの販売停止（残りの全室） */
+  C.closedMap = function (prop, asOf) {
+    var S = root.MD.S, map = {}, rates = S.data.rates[prop.id] || {}, rooms = Math.max(1, prop.rooms || 1);
+    S.blocksOf(prop).forEach(function (b) {
+      if (!C.activeAsOf(b, asOf)) return;
+      for (var i = 0; i < (b.nights || 1); i++) {
+        var d = U.addDays(b.checkin, i);
+        map[d] = Math.min(rooms, (map[d] || 0) + 1);
+      }
+    });
+    Object.keys(rates).forEach(function (d) { if (rates[d] && rates[d].closed) map[d] = rooms; });
+    return map;
+  };
+  /* 空きが1室も無く、販売停止がある日か（予約で埋まった日は含まない） */
+  C.isClosed = function (prop, nmap, ds) {
+    var rooms = Math.max(1, prop.rooms || 1), sold = (nmap[ds] || []).length;
+    return sold < rooms && (nmap.closed[ds] || 0) >= rooms - sold;
+  };
+
+  /* その月に売れる部屋数×日数（開業前と販売停止は数えない） */
+  C.available = function (prop, monthKey, nmap) {
     var days = U.daysInMonth(monthKey), rooms = Math.max(1, prop.rooms || 1), n = 0;
     for (var d = 1; d <= days; d++) {
       var ds = monthKey + '-' + (d < 10 ? '0' : '') + d;
       if (prop.openDate && ds < prop.openDate) continue;
-      if (untilDate && ds > untilDate) continue;
-      n++;
+      n += Math.max((nmap[ds] || []).length, rooms - (nmap.closed[ds] || 0));
     }
-    return n * rooms;
+    return n;
   };
 
   /* 月ごとの集計 */
   C.monthStats = function (prop, nmap, monthKey) {
     var days = U.daysInMonth(monthKey);
-    var s = { month: monthKey, nights: 0, gross: 0, room: 0, net: 0, occDays: 0, bookings: {}, available: C.available(prop, monthKey) };
+    var s = { month: monthKey, nights: 0, gross: 0, room: 0, net: 0, occDays: 0, bookings: {}, available: C.available(prop, monthKey, nmap) };
     for (var d = 1; d <= days; d++) {
       var ds = monthKey + '-' + (d < 10 ? '0' : '') + d;
       var list = nmap[ds];
@@ -148,6 +169,7 @@
     months.forEach(function (m, i) {
       var label = U.monthLabel(m.month);
       if (m.now.preOpen) return;
+      if (!m.now.available) return; // 月まるごと販売停止
       if (m.now.nights === 0) {
         out.push({ level: i <= 1 ? 'bad' : 'warn', text: label + 'の予約がまだ0泊です。料金や最低泊数を見直す目安になります。' });
         return;
@@ -164,8 +186,10 @@
       if (r >= 1) out.push({ level: 'bad', text: '年間営業日数が上限（' + ctx.cap.limit + '日）に達しています。' });
       else if (r >= 0.85) out.push({ level: 'warn', text: '年間営業日数の ' + U.pct(r, 0) + '（' + ctx.cap.used + '/' + ctx.cap.limit + '日）を使っています。残り' + (ctx.cap.limit - ctx.cap.used) + '日です。' });
     }
-    if (ctx.lastImport) {
-      var age = U.diffDays(ctx.lastImport.slice(0, 10), U.today());
+    if (ctx.sync) {
+      if (ctx.sync.late) out.unshift({ level: 'bad', text: 'Beds24からの自動取り込みが止まっているようです（最後の取り込み ' + U.jst(ctx.sync.at) + '）。新しい予約や料金が入っていないかもしれません。「データ取込」の画面を確認してください。' });
+    } else if (ctx.lastImport) {
+      var age = U.diffDays(U.jst(ctx.lastImport).slice(0, 10), U.today());
       if (age >= 9) out.push({ level: 'warn', text: '最後の予約データ取込から' + age + '日たっています。最新のCSVを取り込んでください。' });
     }
     return out;
@@ -276,6 +300,19 @@
     var elapsed = Math.min(14, Math.max(0, U.diffDays(a.date, asOf) + 1));
     var after = win(a.date, afterEnd < asOf ? afterEnd : asOf);
     return { before: before, after: after, elapsed: elapsed };
+  };
+  /* 料金の変更の前後14日に、対象の宿泊日 ranges に入った予約の泊数（予約日ベース。変更した日は「後」に含む） */
+  C.rateEffect = function (bookings, ranges, date, asOf) {
+    var from = U.addDays(date, -14), to = U.addDays(date, 13), t = { before: 0, after: 0 };
+    bookings.forEach(function (b) {
+      if (!b.bookedAt || b.bookedAt > asOf || b.bookedAt < from || b.bookedAt > to) return;
+      for (var i = 0; i < b.nights; i++) {
+        var d = U.addDays(b.checkin, i);
+        if (ranges.some(function (r) { return d >= r[0] && d <= r[1]; })) t[b.bookedAt < date ? 'before' : 'after']++;
+      }
+    });
+    t.elapsed = Math.min(14, Math.max(0, U.diffDays(date, asOf) + 1));
+    return t;
   };
   C.ACTION_TYPES = ['料金変更', '割引・プロモーション', 'プラン追加・変更', '写真・掲載文の改善', 'OTA設定・露出', '最低泊数・在庫', '設備・備品', 'その他'];
 })(typeof window !== 'undefined' ? window : globalThis);

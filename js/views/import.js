@@ -25,32 +25,37 @@
     var per = periodText();
     var html = '';
 
-    html += '<section class="card howto"><h2>毎週の取り込み手順（AirHost の場合）</h2><ol>' +
-      '<li>AirHost にログインし、<b>インポート・エクスポート → 予約のエクスポート → Raw Data</b> を開く</li>' +
-      '<li>基準にする日付は <b>チェックイン日</b>、期間は <b>' + per.from + ' 〜 ' + per.to + '</b></li>' +
-      '<li>物件を1つに絞ってエクスポート（AirHost は複数物件だと2ヶ月までしか出せないため）。施設が複数あるときは施設ごとに繰り返す</li>' +
-      '<li>ダウンロードしたCSVを、下の枠にドラッグするか「ファイルを選ぶ」で選ぶ</li></ol>' +
-      '<p class="muted small">同じ予約は上書きされるので、期間が重なっても大丈夫です。キャンセルも含めて（全ステータスで）出すと、キャンセルの動きも分析できます。</p></section>';
+    var autoOn = S.data.properties.some(S.isAuto), sync = S.syncState();
+    html += '<section class="card howto"><h2>Beds24からの自動取り込み</h2>' + (sync
+      ? '<p><b class="' + (sync.late ? 'bad' : 'up') + '">' + (sync.late ? '止まっているようです' : '動いています') + '</b>（最後の取り込み ' + U.jst(sync.at) + '・日本時間）</p>' +
+        (sync.late
+          ? '<ol><li><a href="https://github.com/omori0612/minpaku-dashboard/actions/workflows/beds24-sync.yml" target="_blank" rel="noopener">GitHubの自動取り込みの画面</a>を開きます（管理者のGitHubでログイン）</li>' +
+            '<li>「Enable workflow」というボタンが出ていたら押します（プログラムに60日間変更がないと、自動で止まるため）</li>' +
+            '<li>「Run workflow」を押すと、すぐに取り込みます。赤い×印が続くときは、Beds24やFirebaseの鍵が使えなくなっていないか確認してください</li></ol>'
+          : '<p class="muted small">予約と料金は1時間ごとに自動で入るので、ふだんはこの画面ですることはありません。急ぐときは、管理者が<a href="https://github.com/omori0612/minpaku-dashboard/actions/workflows/beds24-sync.yml" target="_blank" rel="noopener">GitHubの画面</a>の「Run workflow」ですぐに取り込めます。</p>')
+      : '<p>まだ動いていません。設定が済むと、予約と料金が1時間ごとに自動で入ります。取り込むのは、ダッシュボードに同じ名前で登録した施設だけです。</p>') +
+      '<p class="muted small">「Black」（日付をふさぐ登録）は「販売停止」として表示し、売上や稼働率に入れません（「施設の設定」で変えられます）。</p></section>';
 
-    html += '<section class="card howto"><h2>Beds24 の場合</h2><ul>' +
-      '<li><b>予約</b>：Beds24の予約一覧から出したCSVを、そのまま下の枠に入れます。キャンセルも含めて出すと、キャンセルの動きも分析できます。</li>' +
-      '<li><b>料金</b>：Beds24の日別価格のCSVも同じ枠に入れます。レートカレンダーの「今の料金」に入ります。</li>' +
-      '<li><b>自動取り込み</b>：設定が済むと、予約と料金が1時間ごとに自動で入ります。下の「取込の記録」に「Beds24から自動」と出ていれば動いています。</li></ul>' +
-      '<p class="muted small">どちらのCSVかは自動で見分けます。「Black」（ブロック）の予約は、売上や稼働率に入れません（「施設の設定」で変えられます）。</p></section>';
-
-    html += '<section class="card"><h2>予約・料金のCSVを取り込む</h2>' +
+    html += '<section class="card"><details id="csvBox"' + (autoOn && !lastResult ? '' : ' open') + '><summary><h2>CSVで取り込む' + (autoOn ? '（予備の方法）' : '') + '</h2></summary>' +
+      (autoOn ? '<p>自動取り込みが動いているあいだは、CSVの取り込みは不要です。Beds24の料金をCSVで入れても、次の自動取り込みの内容に置き換わります。</p>' : '') +
       '<div class="drop" id="drop"><p><b>ここにCSVファイルをドラッグ</b></p><p class="muted">または</p>' +
       '<label class="btn">ファイルを選ぶ<input type="file" id="file" accept=".csv,.txt,text/csv" hidden></label></div>' +
       '<div id="preview"></div>' +
       (lastResult ? resultHtml(lastResult) : '') +
-      '</section>';
+      '<div class="howto small"><p><b>Beds24</b>：予約一覧のCSVと、日別価格のCSVを入れられます。どちらかは自動で見分けます。キャンセルも含めて出すと、キャンセルの動きも分析できます。</p>' +
+      '<details><summary>AirHost のCSVを使う場合</summary><ol>' +
+      '<li>AirHost にログインし、<b>インポート・エクスポート → 予約のエクスポート → Raw Data</b> を開く</li>' +
+      '<li>基準にする日付は <b>チェックイン日</b>、期間は <b>' + per.from + ' 〜 ' + per.to + '</b></li>' +
+      '<li>物件を1つに絞ってエクスポート（AirHost は複数物件だと2ヶ月までしか出せないため）。施設が複数あるときは施設ごとに繰り返す</li>' +
+      '<li>ダウンロードしたCSVを、上の枠に入れる</li></ol></details>' +
+      '<p class="muted">同じ予約は上書きされるので、期間が重なっても大丈夫です。</p></div></details></section>';
 
     // 記録
     var logs = S.data.imports.slice().reverse().slice(0, 20);
     html += '<section class="card"><h2>取込の記録</h2>' + (logs.length
-      ? '<div class="table-wrap"><table class="grid compact"><thead><tr><th>日時</th><th>ファイル</th><th>行数</th><th>新規</th><th>更新</th><th>合計件数</th><th>新しく登録した施設</th></tr></thead><tbody>' +
+      ? '<div class="table-wrap"><table class="grid compact"><thead><tr><th>日時（日本時間）</th><th>ファイル</th><th>行数</th><th>新規</th><th>更新</th><th>合計件数</th><th>新しく登録した施設</th></tr></thead><tbody>' +
         logs.map(function (l) {
-          return '<tr><td>' + U.esc(l.at.replace('T', ' ').slice(0, 16)) + '</td><td>' + U.esc(l.file) + (l.kind === 'sync' && l.note ? '<br><small class="muted">' + U.esc(l.note) + '</small>' : '') + '</td><td class="num">' + l.rows + '</td><td class="num">' + l.added +
+          return '<tr><td>' + U.jst(l.at) + '</td><td>' + U.esc(l.file) + (l.kind === 'sync' && l.note ? '<br><small class="muted">' + U.esc(l.note) + '</small>' : '') + '</td><td class="num">' + l.rows + '</td><td class="num">' + l.added +
             '</td><td class="num">' + l.updated + '</td><td class="num">' + l.total + '</td><td>' + U.esc((l.newProps || []).join('、')) + '</td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<p class="muted">まだ取り込んでいません。</p>') + '</section>';

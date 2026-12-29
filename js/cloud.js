@@ -18,7 +18,7 @@
     enabled: !!(MD.CONFIG && MD.CONFIG.firebase),
     user: null, member: null,
 
-    /* hooks: onAuth(状態), onReady(), onRemote(), onStatus(), onSaved(), onError(文) */
+    /* hooks: onAuth(状態), onReady(), onRemote(), onSync(), onStatus(), onSaved(), onError(文) */
     start: function (h) {
       hooks = h;
       loadSdk().then(function () {
@@ -110,7 +110,7 @@
     stops = []; mirror = {}; base = {}; stale = ready = false; pending = 0;
     Cloud.member = null;
     S.backend = null; S.role = 'viewer';
-    S.data = S.emptyData();
+    S.data = S.emptyData(); S.syncAt = '';
   }
 
   function onUser(user) {
@@ -144,8 +144,14 @@
     var user = Cloud.user;
     stops.push(db.collection('data').onSnapshot({ includeMetadataChanges: true }, function (q) {
       if (user !== Cloud.user) return;
+      var synced = false;
       q.docChanges().forEach(function (c) {
         var next = c.type === 'removed' ? null : { propId: c.doc.get('propId') || '', items: c.doc.get('items') || {} };
+        if (c.doc.id === Sh.SYNC_DOC) { // 毎時間変わるので、「ほかの人の変更」とは別に扱う
+          try { S.syncAt = String(JSON.parse(next.items.kat)); } catch (e) { S.syncAt = ''; }
+          synced = true;
+          return;
+        }
         if (Sh.sameItems(mirror[c.doc.id], next)) return;
         if (next) mirror[c.doc.id] = next; else delete mirror[c.doc.id];
         stale = true;
@@ -159,6 +165,7 @@
         S.backend = { save: save };
         hooks.onReady();
       } else if (stale) hooks.onRemote();
+      else if (synced && hooks.onSync) hooks.onSync();
     }, function (e) {
       if (user !== Cloud.user) return;
       console.error(e);

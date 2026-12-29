@@ -98,5 +98,28 @@ bp.cleaningFee = 10000;
 eq(B.toRates(rp, '8', 'Bcom Standard', bp)['2027-01-01'].rate, 50000, '清掃費を除く');
 eq(an.kind, 'generic', 'AirHostは今までどおり');
 
+// 販売停止
+const cp = S.newProperty('停止の宿'); cp.rooms = 1;
+S.data.bookings = [{ id: 'k', property: '停止の宿', checkin: '2027-02-10', checkout: '2027-02-12', nights: 2, blocked: true, sales: 0, bookedAt: '2026-12-01' },
+  { id: 'g', property: '停止の宿', checkin: '2027-02-12', checkout: '2027-02-13', nights: 1, sales: 50000, bookedAt: '2026-12-01', channel: 'Airbnb' }];
+S.data.rates[cp.id] = { '2027-02-12': { rate: 0, minStay: 1, closed: true }, '2027-02-20': { rate: 0, minStay: 1, closed: true } };
+const feb = () => { const n = C.nightMap(cp, S.bookingsOf(cp), '2026-12-29'); return [n, C.monthStats(cp, n, '2027-02')]; };
+let [fn, fs2] = feb();
+eq([fs2.available, fs2.nights], [25, 1], '販売停止の3日は分母から除き、予約の入った日は残す');
+eq(['2027-02-10', '2027-02-12', '2027-02-13', '2027-02-20'].map(x => C.isClosed(cp, fn, x)), [true, false, false, true], '販売停止の日');
+eq(Object.keys(fn), ['2027-02-12'], '販売停止は予約の一覧にまざらない');
+cp.rooms = 2; eq(feb()[1].available, 56 - 2 - 1 - 2, '2室ならBlackは1室だけふさぐ');
+cp.rooms = 1; cp.countBlocks = true; eq([feb()[1].available, feb()[1].nights], [27, 3], 'Blackを数える設定なら、ふさぎにしない');
+// 自動取り込みの状態と時刻
+eq(U.jst('2026-12-29T15:30:00.000Z'), '2026-12-30 00:30', '日本時間で表示');
+S.data.imports = []; S.syncAt = ''; eq(S.syncState(), null, '一度も動いていない');
+const T0 = Date.parse('2026-12-29T00:00:00Z'), hr = 3600e3;
+S.data.imports = [{ kind: 'sync', at: '2026-12-29T00:00:00.000Z' }];
+eq([S.syncState(T0 + 20 * hr).late, S.syncState(T0 + 37 * hr).late], [false, true], '成功時刻が無いあいだは36時間');
+S.syncAt = '2026-12-29T00:00:00.000Z';
+eq([S.syncState(T0 + 11 * hr).late, S.syncState(T0 + 12 * hr).late], [false, true], '12時間で止まったとみなす');
+eq(C.rateEffect([{ bookedAt: '2026-12-10', checkin: '2027-01-01', nights: 2 }, { bookedAt: '2026-12-20', checkin: '2027-01-02', nights: 3 }], [['2027-01-02', '2027-01-03']], '2026-12-20', '2026-12-25'),
+  { before: 1, after: 2, elapsed: 6 }, '変更の前後に入った泊数');
+
 console.log(fail ? fail + ' failed' : 'all passed');
 process.exit(fail ? 1 : 0);

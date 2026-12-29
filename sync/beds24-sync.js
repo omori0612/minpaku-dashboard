@@ -5,7 +5,7 @@
  * 予約の中身・件数・エラーの本文は表示しない。 */
 'use strict';
 const crypto = require('crypto');
-const { sync, describe, toBooking, priceKey, U, CONFIG, jstDate, CHECK_DAYS_BACK } = require('./convert');
+const { sync, describe, toBooking, priceKey, U, Shards, CONFIG, jstDate, CHECK_DAYS_BACK } = require('./convert');
 
 const BEDS24 = process.env.BEDS24_URL || 'https://api.beds24.com/v2'; // テストで差し替える
 const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST;
@@ -130,7 +130,8 @@ async function main() {
   if (r.empty) return console.log('共有データがまだ空なので、何もしませんでした。先にダッシュボードにログインして、データを取り込んでください。');
   if (r.unmatched) throw new Error('Beds24とダッシュボードで、同じ名前の施設が見つかりません');
   const kinds = describe(r.ops, docs);
-  await db.write(r.ops);
+  // 最後に成功した時刻。画面の「最終更新」と、止まったときのお知らせに使う
+  await db.write(r.ops.concat({ id: Shards.SYNC_DOC, propId: '', set: { kat: JSON.stringify(now) }, del: [] }));
   console.log(r.ops.length ? '取り込みました。変わったところ：' + kinds : '変わりはありませんでした。');
 }
 

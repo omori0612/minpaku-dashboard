@@ -22,6 +22,8 @@
       var cls = 'day' + (wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : '');
       var style = '', title = ds + '（' + U.WEEK[wd] + '）' + (hol ? ' ' + hol : '');
       if (prop.openDate && ds < prop.openDate) cls += ' preopen';
+      var closed = !(prop.openDate && ds < prop.openDate) && C.isClosed(prop, nmap, ds);
+      if (closed) { cls += ' closed'; title += '\n' + (list ? '残りは' : '') + '販売停止'; }
       if (list && list.length) {
         cls += ' booked' + (ds > asOf ? ' future' : '');
         style = ' style="background:' + C.channelColor(list[0].b.channel) + '"';
@@ -48,7 +50,7 @@
       btn('compare', '前年と並べる') + btn('this', '今年度だけ') + (hasNext ? btn('next', '来年度') : '') +
       '</div><div class="legend">' +
       Object.keys(channels).map(function (c) { return '<span><i class="dot" style="background:' + C.channelColor(c) + '"></i>' + U.esc(c) + '</span>'; }).join('') +
-      '<span><i class="dot future-dot"></i>基準日より先（予約済み）</span></div></div>';
+      '<span><i class="dot future-dot"></i>基準日より先（予約済み）</span><span><i class="dot closed-dot"></i>販売停止</span></div></div>';
 
     var months = U.fyMonths(mode === 'next' ? nextFy : fy);
     if (mode === 'compare') {
@@ -60,7 +62,7 @@
     } else {
       html += '<div class="cal-wrap">' + months.map(function (mk) { return monthBlock(prop, nmap, mk, asOf); }).join('') + '</div>';
     }
-    html += '<p class="muted small">日付にマウスを乗せると、チャネルと1泊あたりの金額が出ます。</p></section>';
+    html += '<p class="muted small">日付にマウスを乗せると、チャネルと1泊あたりの金額が出ます。「販売停止」（Beds24の「Black」など）の日は、泊数の右の「販売できる日数」と稼働率の計算から除いています。</p></section>';
     el.innerHTML = html;
     el.querySelectorAll('[data-mode]').forEach(function (b) {
       b.onclick = function () { mode = b.getAttribute('data-mode'); render(el, ctx); };

@@ -11,7 +11,8 @@
     return {
       version: 1, properties: [], bookings: [], imports: [], ui: {},
       actions: [],      // 施策記録 [{id, propId, date, type, channel, title, detail, from, to, result}]
-      rates: {},        // 今の料金 { propId: { 'YYYY-MM-DD': {rate, minStay} } }
+      rates: {},        // 今の料金 { propId: { 'YYYY-MM-DD': {rate, minStay} } }。closed:true は Beds24 で販売停止の日（rate は 0）
+      rateLog: [],      // 料金の変更履歴 [{propId, at, items: [{o, n, om, nm, d: [[from, to]]}]}]（自動取り込みが書く。形は beds24.js）
       plans: {},        // 料金案（下書き） 同じ形
       comps: [],        // 競合物件 [{id, propId, url, name, kind:'競合'|'参考'|'自施設', collect, memo, bedrooms, rating, reviews}]
       compPrices: []    // 競合料金 [{propId, compId, stay, collected, total, before, full}]
@@ -72,6 +73,20 @@
     emptyData: emptyData,
     KEY: KEY,
 
+    syncAt: '',          // Beds24の自動取り込みが最後に成功した時刻（共有のときだけ cloud.js が入れる）
+    /* Beds24から自動で入る施設か（今の料金は手で直しても上書きされる） */
+    isAuto: function (prop) { return !!(prop && prop.beds24Id); },
+    /* 自動取り込みの状態。{ at, hours, late }。まだ一度も動いていなければ null */
+    syncState: function (nowMs) {
+      var at = S.syncAt, limit = 12;
+      if (!at) { // 成功時刻がまだ無いあいだは「取込の記録」で代用（変わりが無い日は1日1回しか残らない）
+        S.data.imports.forEach(function (m) { if (m.kind === 'sync' && m.at > at) at = m.at; });
+        limit = 36;
+      }
+      if (!at) return null;
+      var hours = ((nowMs || Date.now()) - Date.parse(at)) / 3600e3;
+      return { at: at, hours: hours, late: hours >= limit };
+    },
     backend: null,       // 共有のとき cloud.js が入れる { save }
     role: 'admin',       // admin / editor / viewer（共有していないときは全部できる）
     canEdit: function () { return S.role !== 'viewer'; },
@@ -113,6 +128,11 @@
       return S.data.bookings.filter(function (b) { return b.property === prop.name && (!b.blocked || prop.countBlocks); });
     },
 
+    /* 日付をふさぐ登録（Black）。予約として数える設定の施設では、ふさぎとして扱わない */
+    blocksOf: function (prop) {
+      return prop.countBlocks ? [] : S.data.bookings.filter(function (b) { return b.property === prop.name && b.blocked; });
+    },
+
     upsertProperty: function (p) {
       p.updatedAt = new Date().toISOString();
       var i = S.data.properties.findIndex(function (x) { return x.id === p.id; });
@@ -135,6 +155,7 @@
       S.data.actions = S.data.actions.filter(function (a) { return a.propId !== id; });
       S.data.comps = S.data.comps.filter(function (c) { return c.propId !== id; });
       S.data.compPrices = S.data.compPrices.filter(function (c) { return c.propId !== id; });
+      S.data.rateLog = S.data.rateLog.filter(function (r) { return r.propId !== id; });
       delete S.data.rates[id]; delete S.data.plans[id];
       S.data.bookings = S.data.bookings.filter(function (b) { return b.property !== p.name; });
       S.save();

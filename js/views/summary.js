@@ -52,7 +52,7 @@
 
     var cap = capUsage(prop, nNow, asOf);
     var last = S.data.imports[S.data.imports.length - 1];
-    var alerts = C.alerts({ nextMonths: next, cap: cap, lastImport: last && last.at });
+    var alerts = C.alerts({ nextMonths: next, cap: cap, lastImport: last && last.at, sync: S.isAuto(prop) ? S.syncState() : null });
     if (prop.category === '未確認') {
       alerts.unshift({ level: 'info', text: '営業区分がまだ「未確認」です。「施設の設定」で民泊・簡易宿所などを選んでください（民泊なら年間180日の上限を管理します）。' });
     }

@@ -13,6 +13,7 @@
     ] },
     { group: '販売', items: [
       { id: 'rates', label: 'レートカレンダー' },
+      { id: 'ratelog', label: '料金の変更履歴' },
       { id: 'plan', label: '料金案（来期）' },
       { id: 'ratetable', label: 'レート表' },
       { id: 'compset', label: '競合料金' },
@@ -63,9 +64,10 @@
 
   function renderFoot() {
     var n = S.data.bookings.length;
-    var last = S.data.imports[S.data.imports.length - 1];
+    var last = S.data.imports[S.data.imports.length - 1], s = S.syncState();
     document.getElementById('dataInfo').innerHTML =
-      '予約 ' + U.int(n) + '件' + (last ? '<br>最終取込 ' + U.esc(last.at.slice(0, 10)) : '');
+      '予約 ' + U.int(n) + '件' + (s ? '<br>Beds24 最終更新<br>' + U.jst(s.at) + (s.late ? '<br><a class="bad" href="#import">自動取り込みが止まっているようです</a>' : '')
+        : last ? '<br>最終取込 ' + U.jst(last.at) : '');
   }
 
   function render() {
@@ -94,7 +96,8 @@
     if (needsProp && !prop) {
       el.innerHTML = '<div class="card empty">' +
         '<h2>まずはデータを入れましょう</h2>' +
-        '<p>AirHost などからダウンロードした<b>予約CSV</b>を取り込むと、施設が自動で登録され、分析が見られるようになります。</p>' +
+        '<p>Beds24の<b>予約一覧のCSV</b>を最初に1回だけ取り込むと、施設が登録されます。自動取り込みの設定が済んでいれば、そのあとの予約と料金は1時間ごとに自動で入ります。</p>' +
+        '<p class="muted small">前に登録した施設が見えないときは、CSVを取り込まずに、ページを開き直してください。同じ施設が2つできるのを防ぐためです。</p>' +
         '<p><a class="btn primary" href="#import">データ取込へ</a> ' +
         (S.isAdmin() ? '<button type="button" class="btn" id="tryDemo">サンプルデータで試す</button>' : '') + '</p></div>';
       if (S.isAdmin()) document.getElementById('tryDemo').onclick = function () { loadDemo(); };
@@ -182,6 +185,8 @@
     render();
   }
 
-  MD.App = { render: render, toast: toast, NAV: NAV, state: state };
+  setInterval(function () { if (!document.getElementById('layout').hidden && S.data.properties.length) renderFoot(); }, 600000);
+
+  MD.App = { render: render, renderFoot: renderFoot, toast: toast, NAV: NAV, state: state };
   document.addEventListener('DOMContentLoaded', init);
 })(window);

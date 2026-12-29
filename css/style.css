@@ -262,3 +262,13 @@ body.viewer .edit-only { display: none !important; }
 .login-mail { overflow-wrap: anywhere; }
 .notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #eef5f8; border: 1px solid #c9dde8; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
 .notice > span { flex: 1; min-width: 220px; }
+
+/* 販売停止・取り込みの案内・料金の変更履歴 */
+.mcal-grid .closed:not(.booked), .rcal-grid .closed, .closed-dot { background: repeating-linear-gradient(135deg, #d5dbda 0 3px, #eef1f0 3px 6px); }
+.mcal-grid .closed:not(.booked) { color: #5b686d; }
+.closed-dot { border-radius: 3px; }
+details > summary { cursor: pointer; }
+details > summary h2 { display: inline; }
+#csvBox[open] > summary { margin-bottom: 10px; }
+.howto details { margin: 6px 0; }
+.log-days { white-space: normal !important; min-width: 180px; }

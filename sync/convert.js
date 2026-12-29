@@ -53,8 +53,8 @@ function toDays(calendar, key) {
   const days = [];
   calendar.forEach(c => {
     for (let d = c.from; d <= (c.to || c.from); d = U.addDays(d, 1)) {
-      const v = c.override === 'blackout' ? 0 : c[key];
-      days.push({ date: d, room: 'x', prices: v > 0 ? { p: v } : {}, minStay: Math.max(1, c.minStay || 1) });
+      const closed = c.override === 'blackout', v = closed ? 0 : c[key];
+      days.push({ date: d, closed, room: 'x', prices: v > 0 ? { p: v } : {}, minStay: Math.max(1, c.minStay || 1) });
     }
   });
   return { days };
@@ -69,6 +69,7 @@ function sync(docs, api, opt) {
   const old = {};
   S.data.bookings.forEach(b => { old[b.id] = b; });
   const list = [], props = {}, others = [];
+  const lastSync = S.data.imports.filter(m => m.kind === 'sync').map(m => jstDate(m.at)).pop() || '';
 
   api.properties.forEach(bp => {
     let p = S.data.properties.find(x => x.beds24Id === bp.id) || S.data.properties.find(x => !x.beds24Id && x.name === bp.name);
@@ -84,11 +85,23 @@ function sync(docs, api, opt) {
     const range = Beds24.rateRange(rates);
     if (!range) { notes.push(p.name + '：料金の入った日が無いため、料金は変えていません'); return; }
     const cur = S.data.rates[p.id] = S.data.rates[p.id] || {};
+    // 料金の変更履歴。初めての取り込みと、読む期間が1日ずつ先に延びて初めて見えた日は「変更」ではない
+    const minus = p.salesIncludesCleaning ? p.cleaningFee || 0 : 0;
+    if (lastSync) {
+      const days = [], seenTo = U.addDays(lastSync, U.diffDays(opt.today, opt.rateTo));
+      for (let d = opt.rateFrom; d <= opt.rateTo && d <= seenTo; d = U.addDays(d, 1)) days.push(d);
+      const items = Beds24.rateChanges(cur, rates, days, p.rateMinus == null ? minus : p.rateMinus, minus);
+      const month = S.data.rateLog.filter(r => r.propId === p.id && r.at.slice(0, 7) === opt.now.slice(0, 7));
+      // 1つの文書は1MBまで。料金が細かく変わり続けても、取り込み全体が止まらないようにする
+      if (items.length && JSON.stringify(month).length > 250000) notes.push(p.name + '：今月の料金の変更が多すぎるため、変更履歴には残していません');
+      else if (items.length) S.data.rateLog.push({ propId: p.id, at: opt.now, items });
+    }
+    if (p.rateMinus !== minus) p.rateMinus = minus;
     // 読んだ期間は Beds24 に合わせる（応答に無い日＝料金なし）
     for (let d = opt.rateFrom; d <= opt.rateTo; d = U.addDays(d, 1)) {
       const n = rates[d], c = cur[d];
       if (!n) delete cur[d];
-      else if (!c || c.rate !== n.rate || (c.minStay || 1) !== n.minStay) cur[d] = n;
+      else if (!c || c.rate !== n.rate || (c.minStay || 1) !== n.minStay || !!c.closed !== !!n.closed) cur[d] = n;
     }
     if (!p.floor && !p.ceiling) {
       Object.assign(p, { floor: range.floor, ceiling: range.ceiling, step1: range.step, step2: range.step, stepBoundary: 0, updatedAt: opt.now });
@@ -124,7 +137,7 @@ function countChanged(list, old) {
 
 /* どの種類の、どの項目が変わったか（名前だけ。中身・日付・件数は含めない）。
  * 実行の記録は公開されるので、値は絶対に入れない。 */
-const KINDS = { p: '施設', b: '予約', r: '料金', i: '取込の記録' };
+const KINDS = { p: '施設', b: '予約', r: '料金', h: '料金の変更履歴', i: '取込の記録' };
 function describe(ops, docs) {
   const out = {};
   ops.forEach(op => {

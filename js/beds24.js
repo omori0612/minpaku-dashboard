@@ -98,14 +98,14 @@
     parsed.days.forEach(function (d) {
       if (d.room !== roomId) return;
       var v = d.prices[priceName];
-      out[d.date] = v && v > minus ? { rate: v - minus, minStay: d.minStay } : null;
+      out[d.date] = v && v > minus ? { rate: v - minus, minStay: d.minStay } : d.closed ? { rate: 0, minStay: 1, closed: true } : null;
     });
     return out;
   }
 
   /* 料金の範囲が未設定の施設に入れる、下限・上限・刻み */
   function rateRange(rates) {
-    var vs = Object.keys(rates).filter(function (d) { return rates[d]; }).map(function (d) { return rates[d].rate; });
+    var vs = Object.keys(rates).filter(function (d) { return rates[d] && rates[d].rate; }).map(function (d) { return rates[d].rate; });
     if (!vs.length) return null;
     var lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
     var step = vs.reduce(function (g, v) { return gcd(g, v - lo); }, 0);
@@ -113,7 +113,27 @@
   }
   function gcd(a, b) { while (b) { var t = a % b; a = b; b = t; } return a; }
 
+  /* 料金の変更履歴の1回分。before / after = { 日付: 今の料金の1日分 }。
+   * 同じ変わり方をした日をまとめて [{o, n, om, nm, d: [[from, to], ...]}] にする。
+   *   o / n＝前 / 後の料金（Beds24に入っている金額。0＝料金なし、-1＝販売停止）、om / nm＝前 / 後の最低泊数
+   * minus0 / minus1 は、レートカレンダーで差し引いている清掃費（前 / 後）。清掃費の設定を変えただけの日は変更とみなさない。 */
+  function rateChanges(before, after, days, minus0, minus1) {
+    var groups = {}, out = [];
+    function price(v, minus) { return v && v.rate ? v.rate + minus : v && v.closed ? -1 : 0; }
+    days.forEach(function (d) {
+      var a = before[d], b = after[d], o = price(a, minus0), n = price(b, minus1);
+      var om = o > 0 ? a.minStay || 1 : 0, nm = n > 0 ? b.minStay || 1 : 0;
+      if ((o <= 0 && n <= 0) || (o === n && om === nm)) return;
+      var k = [o, n, om, nm].join('|'), g = groups[k];
+      if (!g) out.push(g = groups[k] = { o: o, n: n, om: om, nm: nm, d: [] });
+      var last = g.d[g.d.length - 1];
+      if (last && U.addDays(last[1], 1) === d) last[1] = d; else g.d.push([d, d]);
+    });
+    return out;
+  }
+
   root.MD.Beds24 = {
+    rateChanges: rateChanges,
     isBookings: isBookings,
     isRates: isRates,
     bookingMap: bookingMap,

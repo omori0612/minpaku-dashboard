@@ -7,7 +7,7 @@
   /* 画面に出す項目の定義 */
   var GROUPS = [
     { title: '基本情報', fields: [
-      { k: 'name', label: '施設名', type: 'text', required: true, help: '予約CSVの「物件名」と一字一句同じにしてください（取込の照合に使います）' },
+      { k: 'name', label: '施設名', type: 'text', required: true, help: 'Beds24の施設名（CSVなら「物件名」）と一字一句同じにしてください（取込の照合に使います）' },
       { k: 'category', label: '営業区分', type: 'select', options: S.CATEGORIES.map(function (c) { return c.name; }),
         help: '民泊（住宅宿泊事業）は年間180日の上限を管理します。簡易宿所・旅館・ホテルは上限なし（365日）として扱います' },
       { k: 'address', label: '所在地', type: 'text' },
@@ -28,10 +28,10 @@
       { k: 'step2', label: '刻み②（円）', type: 'number' }
     ] },
     { title: '清掃・税', fields: [
-      { k: 'salesIncludesCleaning', label: 'CSVの販売額に清掃費が含まれる', type: 'checkbox', help: 'AirHostの「販売」は通常、清掃費込みです' },
-      { k: 'cleaningFee', label: '清掃費（ゲスト請求・1件）', type: 'number', help: 'CSVに清掃費の列がない予約に使います' },
+      { k: 'salesIncludesCleaning', label: '予約の料金に清掃費が含まれる', type: 'checkbox', help: 'Beds24の「料金」に清掃費も入っているならオン（AirHostの「販売」も通常はオン）' },
+      { k: 'cleaningFee', label: '清掃費（ゲスト請求・1件）', type: 'number', help: 'Beds24からは清掃費が入らないので、ここの金額で計算します。CSVに清掃費の列があれば、そちらを使います' },
       { k: 'cleaningCost', label: '清掃の実費（1件）', type: 'number' },
-      { k: 'taxPerAdult', label: '宿泊税（大人1人1泊）', type: 'number', help: 'CSVに宿泊税の列がない予約に使います' }
+      { k: 'taxPerAdult', label: '宿泊税（大人1人1泊）', type: 'number', help: 'Beds24の予約と、CSVに宿泊税の列がない予約に使います' }
     ] },
     { title: '手数料・固定費', fields: [
       { k: 'mgmtRate', label: '管理手数料率（%）', type: 'number', step: '0.1' },
@@ -144,7 +144,7 @@
       html += '<section class="card"><h2>' + g.title + '</h2><div class="form-grid">' + g.fields.map(function (f) { return field(f, p); }).join('') + '</div></section>';
     });
 
-    html += '<section class="card"><h2>販売チャネル</h2><p class="muted small">名前は予約CSVの「予約サイト」と同じにします。手数料率はCSVにOTA手数料の列がない予約に使います。掲載倍率は、直販の料金に対してそのサイトで何倍の値段を出しているか（同じなら1）です。</p>' +
+    html += '<section class="card"><h2>販売チャネル</h2><p class="muted small">名前は、予約に付いている予約サイトの名前と同じにします。手数料率は、Beds24やCSVから手数料が入らない予約に使います。掲載倍率は、直販の料金に対してそのサイトで何倍の値段を出しているか（同じなら1）です。</p>' +
       '<table class="grid compact"><thead><tr><th>名前</th><th>種別</th><th>手数料率（%）</th><th title="直販の料金に対して何倍で掲載するか">掲載倍率</th><th>割引に清掃費を含む</th><th>レート表に出す</th><th></th></tr></thead><tbody id="chBody">' +
       p.channels.map(chRow).join('') + '</tbody></table>' +
       '<p class="edit-only"><button type="button" class="btn small" id="addCh">＋ チャネルを追加</button> ' +

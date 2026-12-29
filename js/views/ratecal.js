@@ -9,6 +9,8 @@
     var isPlan = layer === 'plans';
     var st = { start: null, rank: null, minStay: 1, erase: false, pending: {}, propId: null };
 
+    // Beds24から自動で入る「今の料金」は見る専用（手で直しても、次の取り込みで戻るため）
+    function auto(prop) { return !isPlan && S.isAuto(prop); }
     function store(prop) { return (S.data[layer][prop.id] = S.data[layer][prop.id] || {}); }
     function value(prop, ds) {
       if (Object.prototype.hasOwnProperty.call(st.pending, ds)) return st.pending[ds];
@@ -42,19 +44,20 @@
       var html = '<section class="card">' +
         '<p class="muted small">' + (isPlan
           ? '来期の料金の<b>下書き</b>を作る画面です。今の料金（レートカレンダー）とは別に保存されます。各日の「今」は今の料金（違う日だけ）、「競」は競合料金の中央値との比較、「前」は前年同曜日の料金（売れた日は売値）です。'
-          : 'いまチャネルマネージャー（AirHostなど）に入れている料金を、ここに写しておく画面です。Beds24の日別価格のCSVは「データ取込」から入れられます。料金ランクを選んで日付をクリック・ドラッグすると塗れます。曜日の見出しを押すと、その月の同じ曜日をまとめて塗れます。') + '</p>' +
-        '<div class="palette edit-only">' + ranks.map(function (r) {
+          : auto(prop) ? 'Beds24に入っている<b>今の料金</b>です。1時間ごとに自動で新しくなるので、この画面では変えられません。料金を変えるときはBeds24で変えてください。下書きは<a href="#plan">料金案</a>で作れます。前の料金は<a href="#ratelog">料金の変更履歴</a>で見られます。「停」は販売停止の日です。'
+          : 'いま予約サイトに出している料金を、ここに写しておく画面です。Beds24から自動で取り込む設定にすると、手で写す必要はなくなります。料金ランクを選んで日付をクリック・ドラッグすると塗れます。曜日の見出しを押すと、その月の同じ曜日をまとめて塗れます。') + '</p>' +
+        (auto(prop) ? '' : '<div class="palette edit-only">' + ranks.map(function (r) {
           return '<button type="button" class="rank' + (!st.erase && r === st.rank ? ' on' : '') + '" data-rank="' + r + '" style="background:' + C.rateColor(prop, r) + '">' + fmtK(r) + '</button>';
         }).join('') +
         '<button type="button" class="rank erase' + (st.erase ? ' on' : '') + '" data-erase="1">消す</button></div>' +
         '<div class="toolbar edit-only"><div>最低泊数 <span class="seg">' + [1, 2, 3].map(function (n) {
           return '<button type="button" data-min="' + n + '" class="' + (st.minStay === n ? 'on' : '') + '">' + (n === 1 ? '制限なし' : n + '泊') + '</button>';
-        }).join('') + '</span></div>' + channelPreview(prop, st.erase ? null : st.rank) + '</div>' +
+        }).join('') + '</span></div>' + channelPreview(prop, st.erase ? null : st.rank) + '</div>') +
         '<div class="toolbar"><div class="seg"><button type="button" data-shift="-12">‹ 前の12ヶ月</button><button type="button" class="on">' + U.monthLabelY(st.start) + '〜' + U.monthLabelY(endMonth) + '</button><button type="button" data-shift="12">次の12ヶ月 ›</button></div>' +
-        '<div class="edit-only">' + (pendingCount ? '<b class="warn-text">未保存 ' + pendingCount + '日</b> ' : '<span class="muted small">変更はありません</span> ') +
+        (auto(prop) ? '<span class="muted small">' + syncText() + '</span></div>' : '<div class="edit-only">' + (pendingCount ? '<b class="warn-text">未保存 ' + pendingCount + '日</b> ' : '<span class="muted small">変更はありません</span> ') +
         (isPlan ? '<button type="button" class="btn small" id="copyCur">今の料金を下書きにコピー</button> ' : '') +
         '<button type="button" class="btn" id="undo"' + (pendingCount ? '' : ' disabled') + '>取り消す</button> ' +
-        '<button type="button" class="btn primary" id="save"' + (pendingCount ? '' : ' disabled') + '>保存する</button></div></div>';
+        '<button type="button" class="btn primary" id="save"' + (pendingCount ? '' : ' disabled') + '>保存する</button></div></div>');
 
       html += '<div class="rcal-wrap">';
       for (var mi = 0; mi < 12; mi++) {
@@ -67,7 +70,10 @@
       bind(el, ctx, nmap, rooms, today);
     }
 
+    function syncText() { var s = S.syncState(); return s ? 'Beds24の最終取り込み ' + U.jst(s.at) : ''; }
+
     function paintable(prop, ds, nmap, rooms, today) {
+      if (auto(prop)) return false;
       if (ds < today) return false;
       if (prop.openDate && ds < prop.openDate) return false;
       return (nmap[ds] || []).length < rooms;
@@ -85,20 +91,24 @@
         var booked = nmap[ds] || [];
         var full = booked.length >= rooms;
         var can = paintable(prop, ds, nmap, rooms, today);
-        if (v && v.rate) { sum += v.rate; n++; } else if (can) unset++;
+        var closed = !(prop.openDate && ds < prop.openDate) && C.isClosed(prop, nmap, ds);
+        if (v && v.rate) { sum += v.rate; n++; } else if (!closed && !full && ds >= today && !(prop.openDate && ds < prop.openDate)) unset++;
         var hol = U.holidayName(ds);
-        var cls = 'rc' + (wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : '') + (can ? (S.canEdit() ? ' can' : '') : ' lock') + (full ? ' full' : '') +
+        var cls = 'rc' + (wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : '') + (can ? (S.canEdit() ? ' can' : '') : auto(prop) && ds >= today ? '' : ' lock') + (closed ? ' closed' : '') + (full ? ' full' : '') +
           (Object.prototype.hasOwnProperty.call(st.pending, ds) ? ' dirty' : '');
-        var style = v && v.rate && !full ? ' style="background:' + C.rateColor(prop, v.rate) + '"' : '';
+        var style = v && v.rate && !full && (isPlan || !closed) ? ' style="background:' + C.rateColor(prop, v.rate) + '"' : '';
         var inner = '<b>' + d + '</b>';
         if (full) {
           var sold = booked.reduce(function (a, x) { return a + x.room; }, 0) / booked.length;
           inner += '<i>' + fmtK(sold) + '</i><em>売</em>';
+        } else if (closed && !(isPlan && v && v.rate)) {
+          inner += '<em>停</em>';
         } else if (v && v.rate) {
           inner += '<i>' + fmtK(v.rate) + '</i>' + (v.minStay > 1 ? '<em>' + v.minStay + '泊〜</em>' : '');
         }
         var title = ds + '（' + U.WEEK[wd] + '）' + (hol ? ' ' + hol : '');
         if (full) title += '\n予約済み';
+        if (closed) title += '\n販売停止';
         if (isPlan && !full) {
           var c = cur[ds];
           if (c && c.rate && (!v || v.rate !== c.rate)) inner += '<u class="k-now">今' + fmtK(c.rate) + '</u>';
@@ -120,7 +130,7 @@
       return '<div class="rcal"><div class="mcal-head"><b>' + U.monthLabelY(mk) + '</b><span class="small muted">' +
         (n ? '平均 ' + U.yen(sum / n) : '') + (unset ? ' ・ 未設定 ' + unset + '日' : '') + '</span></div>' +
         '<div class="rcal-grid">' + U.WEEK.map(function (w, i) {
-          return '<span class="wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '" data-wd="' + i + '" data-m="' + mk + '" title="この月の' + w + '曜日をまとめて塗る">' + w + '</span>';
+          return '<span class="wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '" data-wd="' + i + '" data-m="' + mk + '"' + (auto(prop) ? '' : ' title="この月の' + w + '曜日をまとめて塗る"') + '>' + w + '</span>';
         }).join('') + cells + '</div></div>';
     }
 
@@ -142,7 +152,7 @@
       var out = [];
       days.forEach(function (d) {
         var last = out[out.length - 1];
-        if (last && U.addDays(last.to, 1) === d && same(plan[d], plan[last.to]) && (cur[d] && cur[d].rate) === last.curRate) {
+        if (last && !(S.isAuto(prop) && d === U.addDays(today, 366)) && U.addDays(last.to, 1) === d && same(plan[d], plan[last.to]) && (cur[d] && cur[d].rate) === last.curRate) {
           last.to = d; last.days.push(d);
         } else {
           out.push({ from: d, to: d, days: [d], rate: plan[d].rate, minStay: plan[d].minStay || 1, curRate: cur[d] && cur[d].rate });
@@ -152,18 +162,24 @@
     }
 
     function changeList(prop, nmap, rooms, today) {
-      var ps = periods(prop, nmap, rooms, today);
-      var html = '<section class="card"><h2>チャネルマネージャーに入れる変更</h2>' +
-        '<p class="muted small">保存済みの下書きのうち、今の料金と違う日（空いている先の日だけ）を、同じ料金が続く期間ごとにまとめています。AirHostなどに入れたら「入れた」を押すと、今の料金（レートカレンダー）にも反映されます。</p>';
+      var ps = periods(prop, nmap, rooms, today), add = beds24Add(prop);
+      var html = '<section class="card"><h2>' + (S.isAuto(prop) ? 'Beds24' : 'チャネルマネージャー') + 'に入れる変更</h2>' +
+        '<p class="muted small">保存済みの下書きのうち、今の料金と違う日（空いている先の日だけ）を、同じ料金が続く期間ごとにまとめています。' + (S.isAuto(prop)
+          ? 'Beds24でこの料金に変えると、1時間ほどで今の料金に反映され、この一覧から自動で消えます。1年より先の日はまだ自動で読めないので、Beds24に入れたら「入れた」を押してください。' + (prop.salesIncludesCleaning && prop.cleaningFee ? '案は清掃費を除いた料金なので、<b>Beds24には清掃費 ' + U.yen(prop.cleaningFee) + ' を足した「Beds24に入れる額」</b>を入れてください。' : '')
+          : 'チャネルマネージャーに入れたら「入れた」を押すと、今の料金（レートカレンダー）にも反映されます。') + '</p>';
       if (!ps.length) return html + '<p class="muted">今の料金と違う日はありません。</p></section>';
-      html += '<p><button type="button" class="btn small" id="copyList">一覧をコピー</button> <button type="button" class="btn small edit-only" id="applyAll">全部入れた</button></p>' +
-        '<div class="table-wrap"><table class="grid compact"><thead><tr><th>期間</th><th class="num">日数</th><th class="num">案</th><th>最低泊数</th><th class="num">今の料金</th><th></th></tr></thead><tbody>' +
+      html += '<p><button type="button" class="btn small" id="copyList">一覧をコピー</button>' + (S.isAuto(prop) ? '' : ' <button type="button" class="btn small edit-only" id="applyAll">全部入れた</button>') + '</p>' +
+        '<div class="table-wrap"><table class="grid compact"><thead><tr><th>期間</th><th class="num">日数</th><th class="num">案</th>' + (add ? '<th class="num">Beds24に入れる額</th>' : '') + '<th>最低泊数</th><th class="num">今の料金</th><th></th></tr></thead><tbody>' +
         ps.map(function (p, i) {
-          return '<tr><td>' + periodLabel(p) + '</td><td class="num">' + p.days.length + '</td><td class="num"><b>' + U.yen(p.rate) + '</b></td><td>' + (p.minStay > 1 ? p.minStay + '泊' : 'なし') + '</td>' +
-            '<td class="num muted">' + (p.curRate ? U.yen(p.curRate) : '未設定') + '</td><td><button type="button" class="btn small edit-only" data-apply="' + i + '">入れた</button></td></tr>';
+          return '<tr><td>' + periodLabel(p) + '</td><td class="num">' + p.days.length + '</td><td class="num"><b>' + U.yen(p.rate) + '</b></td>' + (add ? '<td class="num"><b>' + U.yen(p.rate + add) + '</b></td>' : '') + '<td>' + (p.minStay > 1 ? p.minStay + '泊' : 'なし') + '</td>' +
+            '<td class="num muted">' + (p.curRate ? U.yen(p.curRate) : '未設定') + '</td><td>' + (byHand(prop, p, today) ? '<button type="button" class="btn small edit-only" data-apply="' + i + '">入れた</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></section>';
       return html;
     }
+    /* 「入れた」を手で押す必要がある期間か。自動取り込みが読むのは今日から1年先まで */
+    function byHand(prop, p, today) { return !S.isAuto(prop) || p.from > U.addDays(today, 365); }
+    /* 案（清掃費を除く）を Beds24 の料金に直すときに足す額 */
+    function beds24Add(prop) { return S.isAuto(prop) && prop.salesIncludesCleaning ? prop.cleaningFee || 0 : 0; }
     function periodLabel(p) {
       var f = p.from.slice(5).replace('-', '/'), t = p.to.slice(5).replace('-', '/');
       return p.from.slice(0, 4) + ' ' + f + (p.from === p.to ? '' : '〜' + t);
@@ -171,15 +187,16 @@
 
     function bind(el, ctx, nmap, rooms, today) {
       var prop = ctx.prop;
+      el.querySelectorAll('[data-shift]').forEach(function (b) {
+        b.onclick = function () { st.start = U.addMonths(st.start, +b.getAttribute('data-shift')); render(el, ctx); };
+      });
+      if (auto(prop)) return;
       el.querySelectorAll('[data-rank]').forEach(function (b) {
         b.onclick = function () { st.rank = +b.getAttribute('data-rank'); st.erase = false; render(el, ctx); };
       });
       el.querySelector('[data-erase]').onclick = function () { st.erase = true; render(el, ctx); };
       el.querySelectorAll('[data-min]').forEach(function (b) {
         b.onclick = function () { st.minStay = +b.getAttribute('data-min'); render(el, ctx); };
-      });
-      el.querySelectorAll('[data-shift]').forEach(function (b) {
-        b.onclick = function () { st.start = U.addMonths(st.start, +b.getAttribute('data-shift')); render(el, ctx); };
       });
 
       function apply(ds) {
@@ -261,7 +278,7 @@
         var cp = el.querySelector('#copyList');
         if (cp) cp.onclick = function () {
           var text = ps.map(function (p) {
-            return periodLabel(p) + '\t' + p.days.length + '日\t' + p.rate + '円\t最低' + (p.minStay > 1 ? p.minStay + '泊' : 'なし') + '\t（今 ' + (p.curRate || '未設定') + '）';
+            return periodLabel(p) + '\t' + p.days.length + '日\t' + (p.rate + beds24Add(prop)) + '円\t最低' + (p.minStay > 1 ? p.minStay + '泊' : 'なし') + '\t（今 ' + (p.curRate ? p.curRate + beds24Add(prop) : '未設定') + '）';
           }).join('\n');
           copyText(text, ctx);
         };

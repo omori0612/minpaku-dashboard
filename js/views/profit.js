@@ -64,7 +64,7 @@
 
     html += '<section class="card"><h2>' + U.fyLabel(fy) + ' 収支（推計）</h2>' +
       '<p class="muted small"><b>チェックイン月ベース</b>で計上しています（宿泊日ベースの「月次実績」とは計上月がずれることがあります）。' +
-      'OTA手数料はCSVの値、なければ「施設の設定」のチャネル手数料率で計算。管理手数料・清掃実費・宿泊税も「施設の設定」の値を使います。</p>' +
+      'OTA手数料はBeds24やCSVから入った金額、なければ「施設の設定」のチャネル手数料率で計算。管理手数料・清掃実費・宿泊税も「施設の設定」の値を使います。</p>' +
       '<div class="table-wrap"><table class="grid"><thead><tr><th></th>' +
       months.map(function (m) { return '<th class="num ' + (m > thisMonth ? 'future' : '') + '">' + U.monthLabel(m) + '</th>'; }).join('') +
       '<th class="num total">年度計</th></tr></thead><tbody>';
