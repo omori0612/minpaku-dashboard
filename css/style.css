@@ -10,6 +10,13 @@
   --down: #c8443d;
   --warn: #b97a10;
   --side: #fbfcfc;
+  /* 表（Excel風）：見出しの帯・見出し列・罫線 */
+  --sheet-head: #1e6b45;
+  --sheet-head-line: #4d8d6c;
+  --sheet-label: #e4efe8;
+  --sheet-total: #eceeed;
+  --sheet-strong: #cfe5d7;
+  --sheet-line: #bcc5c1;
 }
 * { box-sizing: border-box; }
 body {
@@ -96,17 +103,21 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft
 /* 表 */
 .table-wrap { overflow-x: auto; }
 table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
-.grid th, .grid td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
-.grid thead th { font-size: 12px; color: var(--muted); font-weight: 600; background: #f8faf9; }
+.grid th, .grid td { padding: 6px 8px; border: 1px solid var(--sheet-line); text-align: left; white-space: nowrap; }
+.grid thead th, .grid thead th.total { font-size: 13px; color: #fff; font-weight: 700; background-color: var(--sheet-head); border-color: var(--sheet-head-line); }
+.grid thead th, .grid thead th.num { text-align: center; }
+.grid tbody th { background: var(--sheet-label); }
 .grid td.num, .grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .grid.compact th, .grid.compact td { padding: 4px 8px; }
 .grid .w-bar { min-width: 180px; }
-.grid .future { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(31, 122, 109, .06) 6px 12px); }
-.grid .total { background: #f6f8f7; font-weight: 600; }
-.monthly .metric { vertical-align: middle; background: #fafcfb; }
+.grid .future { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(30, 107, 69, .09) 6px 12px); }
+.grid thead .future { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, .14) 6px 12px); }
+.grid .total { background: var(--sheet-total); font-weight: 700; }
+.monthly .metric { vertical-align: middle; }
+.monthly thead th:not(:first-child) { width: 6.6%; }
 .monthly .rowlbl { font-size: 11px; color: var(--muted); }
 .monthly .muted-num { color: var(--muted); }
-.monthly tr.grp-end td { border-bottom: 2px solid #d5dddc; }
+.monthly tr.grp-end td, .monthly .metric { border-bottom: 2px solid #8fa098; }
 .bar { position: relative; display: inline-block; width: 120px; height: 12px; background: #edf1f0; border-radius: 6px; vertical-align: middle; }
 .bar span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 6px; max-width: 100%; }
 .bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #333; }
@@ -171,11 +182,15 @@ table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
 }
 
 /* 収支 */
-.grid tr.row-strong th, .grid tr.row-strong td { font-weight: 700; background: #f3f8f6; }
+.grid tr.row-strong th, .grid tr.row-strong td { font-weight: 700; background-color: var(--sheet-strong); border-top: 2px solid var(--sheet-head); border-bottom: 2px solid var(--sheet-head); }
 .grid tr.muted-row th, .grid tr.muted-row td { color: var(--muted); font-size: 12px; }
 .grid td.c, .grid th.c { text-align: center; }
 .grid td.wrap { white-space: normal; min-width: 140px; }
 .inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.year-sheet { min-width: 1120px; table-layout: fixed; }
+.year-sheet th:first-child { width: 130px; }
+.year-sheet th.total { width: 104px; }
 
 /* ピックアップ */
 .chart { width: 100%; max-width: 900px; height: auto; display: block; }
@@ -191,6 +206,8 @@ table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
 .grid.daily td.later { background: #fdf1dc; }
 .grid.daily .sun { color: #c8443d; }
 .grid.daily .sat { color: #3b6fd6; }
+.grid.daily thead .sun { color: #ffc9c4; }
+.grid.daily thead .sat { color: #c5dcff; }
 .act-no { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 9px; background: #333; color: #fff; font-size: 10px; font-weight: 700; margin: 1px; }
 
 /* レートカレンダー */
@@ -222,15 +239,15 @@ table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
 
 /* レート表 */
 .ratetable tr.std th, .ratetable tr.std td { background: #fff7dc; font-weight: 700; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
 
 /* 競合 */
 .comptable th a { color: inherit; text-decoration: none; }
-.comptable tr.own th, .comptable tr.own td { background: #f1f7f5; }
+.comptable tr.own th, .comptable tr.own td { background: var(--sheet-strong); }
 .comptable tr.ref th, .comptable tr.ref td { color: var(--muted); }
-.comptable tr.med th, .comptable tr.med td { font-weight: 700; border-top: 2px solid #d5dddc; }
-.comptable thead .sun a { color: #c8443d; }
-.comptable thead .sat a { color: #3b6fd6; }
+.comptable tr.med th, .comptable tr.med td { font-weight: 700; border-top: 2px solid var(--sheet-head); }
+.comptable thead .sun a { color: #ffc9c4; }
+.comptable thead .sat a { color: #c5dcff; }
 .tag-full { background: #555; color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; }
 .tag-disc { background: #fbe6e4; color: var(--down); border-radius: 4px; padding: 0 4px; font-size: 10px; }
 .num-in { width: 70px; }
